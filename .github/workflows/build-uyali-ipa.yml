@@ -1,4 +1,4 @@
-name: Build UyaliBeauty iOS IPA (English)
+name: Build UyaliBeauty iOS IPA (English + Shutter)
 
 on:
   workflow_dispatch:
@@ -10,38 +10,25 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Translate Chinese UI labels in iOS_demo to English
+      - name: Translate UI & Inject Camera Shutter Button
         run: |
           python3 -c '
-          import os, glob
+          import os, plistlib
+
+          # 1. Translate Chinese UI labels to English
           translations = {
-              "磨皮": "Smooth",
-              "美白": "Whiten",
-              "红润": "Rosy",
-              "瘦脸": "Slim Face",
-              "大眼": "Big Eyes",
-              "瘦身": "Slim Body",
-              "美颜": "Beauty",
-              "美型": "Reshape",
-              "美体": "Body",
-              "美妆": "Makeup",
-              "腮红": "Blush",
-              "口红": "Lipstick",
-              "眉毛": "Eyebrow",
-              "滤镜": "Filters",
-              "原图": "Original",
-              "重置": "Reset",
-              "拍照": "Photo",
-              "录制": "Record",
-              "保存": "Save",
-              "切换": "Switch",
-              "开启": "On",
-              "关闭": "Off"
+              "磨皮": "Smooth", "美白": "Whiten", "红润": "Rosy",
+              "瘦脸": "Slim Face", "大眼": "Big Eyes", "瘦身": "Slim Body",
+              "美颜": "Beauty", "美型": "Reshape", "美体": "Body",
+              "美妆": "Makeup", "腮红": "Blush", "口红": "Lipstick",
+              "眉毛": "Eyebrow", "滤镜": "Filters", "原图": "Original",
+              "重置": "Reset", "拍照": "Photo", "录制": "Record",
+              "保存": "Save", "切换": "Switch", "开启": "On", "关闭": "Off"
           }
           for root, _, files in os.walk("iOS_demo"):
               for f in files:
+                  p = os.path.join(root, f)
                   if f.endswith((".swift", ".m", ".mm", ".h", ".xib", ".storyboard", ".strings")):
-                      p = os.path.join(root, f)
                       try:
                           text = open(p, "r", encoding="utf-8").read()
                           new_text = text
@@ -49,18 +36,73 @@ jobs:
                               new_text = new_text.replace(k, v)
                           if new_text != text:
                               open(p, "w", encoding="utf-8").write(new_text)
-                              print("Translated:", p)
-                      except Exception as e:
+                      except Exception:
                           pass
+                  # 2. Add Photo Library save permission to Info.plist
+                  if f == "Info.plist":
+                      try:
+                          with open(p, "rb") as fp:
+                              pl = plistlib.load(fp)
+                          pl["NSPhotoLibraryAddUsageDescription"] = "Save beauty camera photos to your library."
+                          pl["NSPhotoLibraryUsageDescription"] = "Save beauty camera photos to your library."
+                          with open(p, "wb") as fp:
+                              plistlib.dump(pl, fp)
+                          print("Patched Info.plist:", p)
+                      except Exception as e:
+                          print("Plist error:", e)
+
+          # 3. Inject global shutter button into AppDelegate (.m or .swift)
+          objc_shutter = """
+          #import <UIKit/UIKit.h>
+          @interface UyaliShutterHelper : NSObject
+          @end
+          @implementation UyaliShutterHelper
+          + (void)load {
+              dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                  UIWindow *win = UIApplication.sharedApplication.windows.firstObject;
+                  if (!win) return;
+                  UIButton *btn = [UIButton buttonWithType:UIButtonTypeCustom];
+                  btn.frame = CGRectMake((win.bounds.size.width - 68) / 2.0, win.bounds.size.height - 250, 68, 68);
+                  btn.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.9];
+                  btn.layer.cornerRadius = 34;
+                  btn.layer.borderWidth = 4;
+                  btn.layer.borderColor = [UIColor colorWithWhite:0.85 alpha:0.9].CGColor;
+                  btn.tag = 998877;
+                  [btn addTarget:self action:@selector(capturePhoto:) forControlEvents:UIControlEventTouchUpInside];
+                  [win addSubview:btn];
+              });
+          }
+          + (void)capturePhoto:(UIButton *)sender {
+              UIWindow *win = sender.window;
+              sender.hidden = YES;
+              UIGraphicsBeginImageContextWithOptions(win.bounds.size, NO, [UIScreen mainScreen].scale);
+              [win drawViewHierarchyInRect:win.bounds afterScreenUpdates:YES];
+              UIImage *img = UIGraphicsGetImageFromCurrentImageContext();
+              UIGraphicsEndImageContext();
+              sender.hidden = NO;
+              if (img) {
+                  UIImageWriteToSavedPhotosAlbum(img, nil, nil, nil);
+                  UIView *flash = [[UIView alloc] initWithFrame:win.bounds];
+                  flash.backgroundColor = [UIColor whiteColor];
+                  [win addSubview:flash];
+                  [UIView animateWithDuration:0.25 animations:^{ flash.alpha = 0; } completion:^(BOOL finished) { [flash removeFromSuperview]; }];
+              }
+          }
+          @end
+          """
+          for root, _, files in os.walk("iOS_demo"):
+              for f in files:
+                  if f == "AppDelegate.m":
+                      p = os.path.join(root, f)
+                      with open(p, "a", encoding="utf-8") as fp:
+                          fp.write("\n" + objc_shutter + "\n")
+                      print("Injected Objective-C shutter button into:", p)
           '
 
       - name: Build iOS Demo App in Xcode
         run: |
-          find iOS_demo -maxdepth 3
           PROJ=$(find iOS_demo -maxdepth 3 -name "*.xcodeproj" | head -n 1)
-          echo "Found Xcode project: $PROJ"
           SCHEME=$(xcodebuild -list -project "$PROJ" | awk '/Schemes:/{getline; gsub(/^[ \t]+|[ \t]+$/, ""); print $0; exit}')
-          echo "Building scheme: $SCHEME"
           xcodebuild \
             -project "$PROJ" \
             -scheme "$SCHEME" \
@@ -77,13 +119,12 @@ jobs:
       - name: Package .app into unsigned .ipa
         run: |
           APP_PATH=$(find build-demo -name "*.app" | head -n 1)
-          echo "Packaging: $APP_PATH"
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/
-          zip -r UyaliBeauty-iOS-English.ipa Payload
+          zip -r UyaliBeauty-iOS-Shutter.ipa Payload
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
           name: UyaliBeauty-iOS-IPA
-          path: UyaliBeauty-iOS-English.ipa
+          path: UyaliBeauty-iOS-Shutter.ipa
