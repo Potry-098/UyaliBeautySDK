@@ -163,11 +163,3 @@ jobs:
               '        btn.layer.borderWidth = 4',
               '        btn.layer.borderColor = UIColor.systemGray3.cgColor',
               '        btn.layer.zPosition = 9999',
-              '        btn.addAction(UIAction { [weak self, weak btn, weak win] _ in',
-              '            guard let self = self, let btn = btn, let win = win else { return }',
-              '            UIView.animate(withDuration: 0.08, animations: { btn.transform = CGAffineTransform(scaleX: 0.85, y: 0.85) }) { _ in',
-- name: Upload IPA artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: UyaliBeauty-iOS-IPA
-          path: UyaliBeauty-iOS-Shutter.ipa              
