@@ -13,9 +13,8 @@ jobs:
       - name: Translate UI & Inject Camera Shutter Button
         run: |
           python3 -c '
-          import os, plistlib, re, uuid
+          import os, plistlib
 
-          # 1. Translate Chinese UI labels to English
           translations = {
               "磨皮": "Smooth", "美白": "Whiten", "红润": "Rosy",
               "瘦脸": "Slim Face", "大眼": "Big Eyes", "瘦身": "Slim Body",
@@ -25,6 +24,10 @@ jobs:
               "重置": "Reset", "拍照": "Photo", "录制": "Record",
               "保存": "Save", "切换": "Switch", "开启": "On", "关闭": "Off"
           }
+
+          objc_files = []
+          swift_files = []
+
           for root, _, files in os.walk("iOS_demo"):
               for f in files:
                   p = os.path.join(root, f)
@@ -38,7 +41,6 @@ jobs:
                               open(p, "w", encoding="utf-8").write(new_text)
                       except Exception:
                           pass
-                  # 2. Add Photo Library permissions to Info.plist
                   if f == "Info.plist":
                       try:
                           with open(p, "rb") as fp:
@@ -47,53 +49,41 @@ jobs:
                           pl["NSPhotoLibraryUsageDescription"] = "Save beauty camera photos to your library."
                           with open(p, "wb") as fp:
                               plistlib.dump(pl, fp)
-                          print("Patched Info.plist:", p)
-                      except Exception as e:
-                          print("Plist error:", e)
+                      except Exception:
+                          pass
+                  if f.endswith(".m"):
+                      objc_files.append(p)
+                  elif f.endswith(".swift"):
+                      swift_files.append(p)
 
-          # 3. Create standalone Objective-C shutter file using UIWindowScene (works in LiveContainer & SwiftUI/UIKit)
-          shutter_code = """
+          objc_shutter = """
           #import <UIKit/UIKit.h>
-
           @interface UyaliShutterOverlay : NSObject
           @end
-
           @implementation UyaliShutterOverlay
-
           + (void)load {
-              [[NSNotificationCenter defaultCenter] addObserver:self
-                                                       selector:@selector(setupButton)
-                                                           name:UIApplicationDidBecomeActiveNotification
-                                                         object:nil];
-              dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                  [self setupButton];
-              });
+              [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(setupButton) name:UIApplicationDidBecomeActiveNotification object:nil];
+              dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self setupButton]; });
           }
-
           + (UIWindow *)activeWindow {
               for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
                   if ([scene isKindOfClass:[UIWindowScene class]] && scene.activationState == UISceneActivationStateForegroundActive) {
                       UIWindowScene *ws = (UIWindowScene *)scene;
-                      for (UIWindow *w in ws.windows) {
-                          if (w.isKeyWindow) return w;
-                      }
+                      for (UIWindow *w in ws.windows) { if (w.isKeyWindow) return w; }
                       if (ws.windows.firstObject) return ws.windows.firstObject;
                   }
               }
               return UIApplication.sharedApplication.windows.firstObject;
           }
-
           + (void)setupButton {
               UIWindow *win = [self activeWindow];
               if (!win || [win viewWithTag:998877]) return;
-
               UIButton *btn = [UIButton buttonWithType:UIButtonTypeCustom];
               btn.tag = 998877;
-              CGFloat size = 66.0;
-              btn.frame = CGRectMake((win.bounds.size.width - size) / 2.0, win.bounds.size.height - 230.0, size, size);
+              btn.frame = CGRectMake((win.bounds.size.width - 66.0) / 2.0, win.bounds.size.height - 230.0, 66.0, 66.0);
               btn.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin | UIViewAutoresizingFlexibleTopMargin;
               btn.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.92];
-              btn.layer.cornerRadius = size / 2.0;
+              btn.layer.cornerRadius = 33.0;
               btn.layer.borderWidth = 4.0;
               btn.layer.borderColor = [UIColor colorWithWhite:0.85 alpha:0.95].CGColor;
               btn.layer.zPosition = 9999;
@@ -101,7 +91,6 @@ jobs:
               [win addSubview:btn];
               [win bringSubviewToFront:btn];
           }
-
           + (void)capturePhoto:(UIButton *)sender {
               UIWindow *win = sender.window ?: [self activeWindow];
               if (!win) return;
@@ -111,55 +100,75 @@ jobs:
               UIImage *img = UIGraphicsGetImageFromCurrentImageContext();
               UIGraphicsEndImageContext();
               sender.hidden = NO;
-
               if (img) {
                   UIImageWriteToSavedPhotosAlbum(img, nil, nil, nil);
                   UIView *flash = [[UIView alloc] initWithFrame:win.bounds];
                   flash.backgroundColor = [UIColor whiteColor];
                   flash.layer.zPosition = 10000;
                   [win addSubview:flash];
-                  [UIView animateWithDuration:0.25 animations:^{
-                      flash.alpha = 0.0;
-                  } completion:^(BOOL finished) {
-                      [flash removeFromSuperview];
-                  }];
+                  [UIView animateWithDuration:0.25 animations:^{ flash.alpha = 0.0; } completion:^(BOOL finished) { [flash removeFromSuperview]; }];
               }
           }
           @end
           """
 
-          # Find first .swift or .m source file in iOS_demo and register UyaliShutterOverlay.m beside it in project.pbxproj
-          pbx_path = None
-          target_dir = None
-          for root, _, files in os.walk("iOS_demo"):
-              for f in files:
-                  if f == "project.pbxproj":
-                      pbx_path = os.path.join(root, f)
-                  if f.endswith((".swift", ".m")) and not target_dir:
-                      target_dir = root
+          swift_shutter = """
+          import UIKit
+          private class UyaliSwiftShutter: NSObject {
+              static let shared = UyaliSwiftShutter()
+              @objc func setupButton() {
+                  let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+                  guard let win = scenes.flatMap({ $0.windows }).first(where: { $0.isKeyWindow }) ?? scenes.flatMap({ $0.windows }).first else { return }
+                  if win.viewWithTag(998877) != nil { return }
+                  let btn = UIButton(type: .custom)
+                  btn.tag = 998877
+                  btn.frame = CGRect(x: (win.bounds.width - 66) / 2, y: win.bounds.height - 230, width: 66, height: 66)
+                  btn.autoresizingMask = [.flexibleLeftMargin, .flexibleRightMargin, .flexibleTopMargin]
+                  btn.backgroundColor = UIColor(white: 1.0, alpha: 0.92)
+                  btn.layer.cornerRadius = 33
+                  btn.layer.borderWidth = 4
+                  btn.layer.borderColor = UIColor(white: 0.85, alpha: 0.95).cgColor
+                  btn.layer.zPosition = 9999
+                  btn.addTarget(self, action: #selector(capturePhoto(_:)), for: .touchUpInside)
+                  win.addSubview(btn)
+                  win.bringSubviewToFront(btn)
+              }
+              @objc func capturePhoto(_ sender: UIButton) {
+                  guard let win = sender.window else { return }
+                  sender.isHidden = true
+                  UIGraphicsBeginImageContextWithOptions(win.bounds.size, false, UIScreen.main.scale)
+                  win.drawHierarchy(in: win.bounds, afterScreenUpdates: true)
+                  let img = UIGraphicsGetImageFromCurrentImageContext()
+                  UIGraphicsEndImageContext()
+                  sender.isHidden = false
+                  if let img = img {
+                      UIImageWriteToSavedPhotosAlbum(img, nil, nil, nil)
+                      let flash = UIView(frame: win.bounds)
+                      flash.backgroundColor = .white
+                      flash.layer.zPosition = 10000
+                      win.addSubview(flash)
+                      UIView.animate(withDuration: 0.25, animations: { flash.alpha = 0 }) { _ in flash.removeFromSuperview() }
+                  }
+              }
+          }
+          extension UIViewController {
+              open override var canBecomeFirstResponder: Bool {
+                  DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { UyaliSwiftShutter.shared.setupButton() }
+                  return super.canBecomeFirstResponder
+              }
+          }
+          """
 
-          if target_dir and pbx_path:
-              shutter_file = os.path.join(target_dir, "UyaliShutterOverlay.m")
-              with open(shutter_file, "w", encoding="utf-8") as fp:
-                  fp.write(shutter_code)
-              print("Wrote:", shutter_file)
-
-              pbx = open(pbx_path, "r", encoding="utf-8").read()
-              file_ref_id = uuid.uuid4().hex[:24].upper()
-              build_file_id = uuid.uuid4().hex[:24].upper()
-
-              pbx = pbx.replace("/* Begin PBXBuildFile section */\n",
-                  f"/* Begin PBXBuildFile section */\n\t\t{build_file_id} /* UyaliShutterOverlay.m in Sources */ = {{isa = PBXBuildFile; fileRef = {file_ref_id} /* UyaliShutterOverlay.m */; }};\n")
-              pbx = pbx.replace("/* Begin PBXFileReference section */\n",
-                  f"/* Begin PBXFileReference section */\n\t\t{file_ref_id} /* UyaliShutterOverlay.m */ = {{isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = UyaliShutterOverlay.m; sourceTree = \"<group>\"; }};\n")
-              pbx = re.sub(r"(isa = PBXSourcesBuildPhase;[^}]*files = \(\n)",
-                  rf"\1\t\t\t\t{build_file_id} /* UyaliShutterOverlay.m in Sources */,\n", pbx, count=1)
-              pbx = re.sub(r"(isa = PBXGroup;[^}]*children = \(\n)",
-                  rf"\1\t\t\t\t{file_ref_id} /* UyaliShutterOverlay.m */,\n", pbx, count=1)
-
-              with open(pbx_path, "w", encoding="utf-8") as fp:
-                  fp.write(pbx)
-              print("Registered UyaliShutterOverlay.m in:", pbx_path)
+          if objc_files:
+              target = sorted(objc_files)[0]
+              with open(target, "a", encoding="utf-8") as fp:
+                  fp.write("\n" + objc_shutter + "\n")
+              print("Injected ObjC shutter into existing file:", target)
+          elif swift_files:
+              target = sorted(swift_files)[0]
+              with open(target, "a", encoding="utf-8") as fp:
+                  fp.write("\n" + swift_shutter + "\n")
+              print("Injected Swift shutter into existing file:", target)
           '
 
       - name: Build iOS Demo App in Xcode
