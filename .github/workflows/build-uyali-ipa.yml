@@ -12,7 +12,7 @@ jobs:
 
       - name: Translate UI & Inject Working Camera Shutter Button
         run: |
-          python3 -c '
+          python3 - << 'EOF'
           import os, plistlib
 
           translations = {
