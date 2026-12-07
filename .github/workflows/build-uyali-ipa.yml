@@ -1,0 +1,89 @@
+name: Build UyaliBeauty iOS IPA (English)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Translate Chinese UI labels in iOS_demo to English
+        run: |
+          python3 -c '
+          import os, glob
+          translations = {
+              "磨皮": "Smooth",
+              "美白": "Whiten",
+              "红润": "Rosy",
+              "瘦脸": "Slim Face",
+              "大眼": "Big Eyes",
+              "瘦身": "Slim Body",
+              "美颜": "Beauty",
+              "美型": "Reshape",
+              "美体": "Body",
+              "美妆": "Makeup",
+              "腮红": "Blush",
+              "口红": "Lipstick",
+              "眉毛": "Eyebrow",
+              "滤镜": "Filters",
+              "原图": "Original",
+              "重置": "Reset",
+              "拍照": "Photo",
+              "录制": "Record",
+              "保存": "Save",
+              "切换": "Switch",
+              "开启": "On",
+              "关闭": "Off"
+          }
+          for root, _, files in os.walk("iOS_demo"):
+              for f in files:
+                  if f.endswith((".swift", ".m", ".mm", ".h", ".xib", ".storyboard", ".strings")):
+                      p = os.path.join(root, f)
+                      try:
+                          text = open(p, "r", encoding="utf-8").read()
+                          new_text = text
+                          for k, v in translations.items():
+                              new_text = new_text.replace(k, v)
+                          if new_text != text:
+                              open(p, "w", encoding="utf-8").write(new_text)
+                              print("Translated:", p)
+                      except Exception as e:
+                          pass
+          '
+
+      - name: Build iOS Demo App in Xcode
+        run: |
+          find iOS_demo -maxdepth 3
+          PROJ=$(find iOS_demo -maxdepth 3 -name "*.xcodeproj" | head -n 1)
+          echo "Found Xcode project: $PROJ"
+          SCHEME=$(xcodebuild -list -project "$PROJ" | awk '/Schemes:/{getline; gsub(/^[ \t]+|[ \t]+$/, ""); print $0; exit}')
+          echo "Building scheme: $SCHEME"
+          xcodebuild \
+            -project "$PROJ" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -arch arm64 \
+            -derivedDataPath build-demo \
+            FRAMEWORK_SEARCH_PATHS="$(pwd) $(pwd)/iOS_demo \$(inherited)" \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package .app into unsigned .ipa
+        run: |
+          APP_PATH=$(find build-demo -name "*.app" | head -n 1)
+          echo "Packaging: $APP_PATH"
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          zip -r UyaliBeauty-iOS-English.ipa Payload
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: UyaliBeauty-iOS-IPA
+          path: UyaliBeauty-iOS-English.ipa
