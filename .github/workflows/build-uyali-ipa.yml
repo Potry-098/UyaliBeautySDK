@@ -12,7 +12,7 @@ jobs:
 
       - name: Translate UI & Inject Working Camera Shutter Button
         run: |
-          python3 - << 'EOF'
+          cat << 'SCRIPT_EOF' > patch_uyali.py
           import os, plistlib
 
           translations = {
@@ -56,125 +56,113 @@ jobs:
                   elif f.endswith(".swift"):
                       swift_files.append(p)
 
-          objc_shutter = """
-          #import <UIKit/UIKit.h>
-          #import <Photos/Photos.h>
-          @interface UyaliShutterOverlay : NSObject
-          @end
-          @implementation UyaliShutterOverlay
-          + (void)load {
-              [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(setupButton) name:UIApplicationDidBecomeActiveNotification object:nil];
-              dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self setupButton]; });
-          }
-          + (UIWindow *)activeWindow {
-              for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
-                  if ([scene isKindOfClass:[UIWindowScene class]] && scene.activationState == UISceneActivationStateForegroundActive) {
-                      UIWindowScene *ws = (UIWindowScene *)scene;
-                      for (UIWindow *w in ws.windows) { if (w.isKeyWindow) return w; }
-                      if (ws.windows.firstObject) return ws.windows.firstObject;
-                  }
-              }
-              return UIApplication.sharedApplication.windows.firstObject;
-          }
-          + (void)showToast:(NSString *)msg inWindow:(UIWindow *)win {
-              UILabel *lbl = [[UILabel alloc] initWithFrame:CGRectMake(40, 110, win.bounds.size.width - 80, 38)];
-              lbl.text = msg;
-              lbl.textColor = [UIColor whiteColor];
-              lbl.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.75];
-              lbl.textAlignment = NSTextAlignmentCenter;
-              lbl.font = [UIFont boldSystemFontOfSize:14];
-              lbl.layer.cornerRadius = 10;
-              lbl.clipsToBounds = YES;
-              lbl.layer.zPosition = 10001;
-              [win addSubview:lbl];
-              dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [lbl removeFromSuperview]; });
-          }
-          + (void)setupButton {
-              UIWindow *win = [self activeWindow];
-              if (!win || [win viewWithTag:998877]) return;
-              UIButton *btn = [UIButton buttonWithType:UIButtonTypeCustom];
-              btn.tag = 998877;
-              btn.frame = CGRectMake((win.bounds.size.width - 66.0) / 2.0, win.bounds.size.height - 230.0, 66.0, 66.0);
-              btn.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin | UIViewAutoresizingFlexibleTopMargin;
-              btn.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.95];
-              btn.layer.cornerRadius = 33.0;
-              btn.layer.borderWidth = 4.0;
-              btn.layer.borderColor = [UIColor systemGray3Color].CGColor;
-              btn.layer.zPosition = 9999;
-              [btn addAction:[UIAction actionWithHandler:^(__kindof UIAction * _Nonnull action) {
-                  [UIView animateWithDuration:0.08 animations:^{ btn.transform = CGAffineTransformMakeScale(0.85, 0.85); } completion:^(BOOL f) {
-                      [UIView animateWithDuration:0.08 animations:^{ btn.transform = CGAffineTransformIdentity; }];
-                  }];
-                  btn.hidden = YES;
-                  UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:win.bounds.size];
-                  UIImage *img = [renderer imageWithActions:^(UIGraphicsImageRendererContext * _Nonnull ctx) {
-                      [win drawViewHierarchyInRect:win.bounds afterScreenUpdates:YES];
-                  }];
-                  btn.hidden = NO;
-                  if (img) {
-                      [[PHPhotoLibrary sharedPhotoLibrary] performChanges:^{
-                          [PHAssetChangeRequest creationRequestForAssetFromImage:img];
-                      } completionHandler:^(BOOL success, NSError * _Nullable error) {
-                          dispatch_async(dispatch_get_main_queue(), ^{
-                              [self showToast:(success ? @"Saved to Photos!" : @"Enable Photos in Settings > LiveContainer") inWindow:win];
-                          });
-                      }];
-                      UIView *flash = [[UIView alloc] initWithFrame:win.bounds];
-                      flash.backgroundColor = [UIColor whiteColor];
-                      flash.layer.zPosition = 10000;
-                      [win addSubview:flash];
-                      [UIView animateWithDuration:0.2 animations:^{ flash.alpha = 0.0; } completion:^(BOOL finished) { [flash removeFromSuperview]; }];
-                  }
-              }] forControlEvents:UIControlEventTouchUpInside];
-              [win addSubview:btn];
-              [win bringSubviewToFront:btn];
-          }
-          @end
-          """
+          objc_shutter = '\n'.join([
+              '#import <UIKit/UIKit.h>',
+              '#import <Photos/Photos.h>',
+              '@interface UyaliShutterOverlay : NSObject',
+              '@end',
+              '@implementation UyaliShutterOverlay',
+              '+ (void)load {',
+              '    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(setupButton) name:UIApplicationDidBecomeActiveNotification object:nil];',
+              '    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self setupButton]; });',
+              '}',
+              '+ (UIWindow *)activeWindow {',
+              '    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {',
+              '        if ([scene isKindOfClass:[UIWindowScene class]] && scene.activationState == UISceneActivationStateForegroundActive) {',
+              '            UIWindowScene *ws = (UIWindowScene *)scene;',
+              '            for (UIWindow *w in ws.windows) { if (w.isKeyWindow) return w; }',
+              '            if (ws.windows.firstObject) return ws.windows.firstObject;',
+              '        }',
+              '    }',
+              '    return UIApplication.sharedApplication.windows.firstObject;',
+              '}',
+              '+ (void)showToast:(NSString *)msg inWindow:(UIWindow *)win {',
+              '    UILabel *lbl = [[UILabel alloc] initWithFrame:CGRectMake(40, 110, win.bounds.size.width - 80, 38)];',
+              '    lbl.text = msg;',
+              '    lbl.textColor = [UIColor whiteColor];',
+              '    lbl.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.75];',
+              '    lbl.textAlignment = NSTextAlignmentCenter;',
+              '    lbl.font = [UIFont boldSystemFontOfSize:14];',
+              '    lbl.layer.cornerRadius = 10;',
+              '    lbl.clipsToBounds = YES;',
+              '    lbl.layer.zPosition = 10001;',
+              '    [win addSubview:lbl];',
+              '    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [lbl removeFromSuperview]; });',
+              '}',
+              '+ (void)setupButton {',
+              '    UIWindow *win = [self activeWindow];',
+              '    if (!win || [win viewWithTag:998877]) return;',
+              '    UIButton *btn = [UIButton buttonWithType:UIButtonTypeCustom];',
+              '    btn.tag = 998877;',
+              '    btn.frame = CGRectMake((win.bounds.size.width - 66.0) / 2.0, win.bounds.size.height - 230.0, 66.0, 66.0);',
+              '    btn.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin | UIViewAutoresizingFlexibleTopMargin;',
+              '    btn.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.95];',
+              '    btn.layer.cornerRadius = 33.0;',
+              '    btn.layer.borderWidth = 4.0;',
+              '    btn.layer.borderColor = [UIColor systemGray3Color].CGColor;',
+              '    btn.layer.zPosition = 9999;',
+              '    [btn addAction:[UIAction actionWithHandler:^(__kindof UIAction * _Nonnull action) {',
+              '        [UIView animateWithDuration:0.08 animations:^{ btn.transform = CGAffineTransformMakeScale(0.85, 0.85); } completion:^(BOOL f) {',
+              '            [UIView animateWithDuration:0.08 animations:^{ btn.transform = CGAffineTransformIdentity; }];',
+              '        }];',
+              '        btn.hidden = YES;',
+              '        UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:win.bounds.size];',
+              '        UIImage *img = [renderer imageWithActions:^(UIGraphicsImageRendererContext * _Nonnull ctx) {',
+              '            [win drawViewHierarchyInRect:win.bounds afterScreenUpdates:YES];',
+              '        }];',
+              '        btn.hidden = NO;',
+              '        if (img) {',
+              '            [[PHPhotoLibrary sharedPhotoLibrary] performChanges:^{',
+              '                [PHAssetChangeRequest creationRequestForAssetFromImage:img];',
+              '            } completionHandler:^(BOOL success, NSError * _Nullable error) {',
+              '                dispatch_async(dispatch_get_main_queue(), ^{',
+              '                    [self showToast:(success ? @"Saved to Photos!" : @"Enable Photos in Settings > LiveContainer") inWindow:win];',
+              '                });',
+              '            }];',
+              '            UIView *flash = [[UIView alloc] initWithFrame:win.bounds];',
+              '            flash.backgroundColor = [UIColor whiteColor];',
+              '            flash.layer.zPosition = 10000;',
+              '            [win addSubview:flash];',
+              '            [UIView animateWithDuration:0.2 animations:^{ flash.alpha = 0.0; } completion:^(BOOL finished) { [flash removeFromSuperview]; }];',
+              '        }',
+              '    }] forControlEvents:UIControlEventTouchUpInside];',
+              '    [win addSubview:btn];',
+              '    [win bringSubviewToFront:btn];',
+              '}',
+              '@end'
+          ])
 
-          swift_shutter = """
-          import UIKit
-          import Photos
-          private final class UyaliSwiftShutter {
-              static let shared = UyaliSwiftShutter()
-              func showToast(_ msg: String, in win: UIWindow) {
-                  let lbl = UILabel(frame: CGRect(x: 40, y: 110, width: win.bounds.width - 80, height: 38))
-                  lbl.text = msg
-                  lbl.textColor = .white
-                  lbl.backgroundColor = UIColor.black.withAlphaComponent(0.75)
-                  lbl.textAlignment = .center
-                  lbl.font = .boldSystemFont(ofSize: 14)
-                  lbl.layer.cornerRadius = 10
-                  lbl.clipsToBounds = true
-                  lbl.layer.zPosition = 10001
-                  win.addSubview(lbl)
-                  DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { lbl.removeFromSuperview() }
-              }
-              func setupButton() {
-                  let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-                  guard let win = scenes.flatMap({ $0.windows }).first(where: { $0.isKeyWindow }) ?? scenes.flatMap({ $0.windows }).first else { return }
-                  if win.viewWithTag(998877) != nil { return }
-                  let btn = UIButton(type: .custom)
-                  btn.tag = 998877
-                  btn.frame = CGRect(x: (win.bounds.width - 66) / 2, y: win.bounds.height - 230, width: 66, height: 66)
-                  btn.autoresizingMask = [.flexibleLeftMargin, .flexibleRightMargin, .flexibleTopMargin]
-                  btn.backgroundColor = UIColor(white: 1.0, alpha: 0.95)
-                  btn.layer.cornerRadius = 33
-                  btn.layer.borderWidth = 4
-                  btn.layer.borderColor = UIColor.systemGray3.cgColor
-                  btn.layer.zPosition = 9999
-                  btn.addAction(UIAction { [weak self, weak btn, weak win] _ in
-                      guard let self = self, let btn = btn, let win = win else { return }
-                      UIView.animate(withDuration: 0.08, animations: { btn.transform = CGAffineTransform(scaleX: 0.85, y: 0.85) }) { _ in
-                          UIView.animate(withDuration: 0.08) { btn.transform = .identity }
-                      }
-                      btn.isHidden = true
-                      let renderer = UIGraphicsImageRenderer(size: win.bounds.size)
-                      let img = renderer.image { _ in win.drawHierarchy(in: win.bounds, afterScreenUpdates: true) }
-                      btn.isHidden = false
-                      PHPhotoLibrary.shared().performChanges({
-                          PHAssetChangeRequest.creationRequestForAssetFromImage(img)
-                      }) { success, _ in
-                          DispatchQueue.main.async {
-                              self.showToast(success ? "Saved to Photos!" : "Enable Photos in Settings > LiveContainer", in: win)
-                          }
+          swift_shutter = '\n'.join([
+              'import UIKit',
+              'import Photos',
+              'private final class UyaliSwiftShutter {',
+              '    static let shared = UyaliSwiftShutter()',
+              '    func showToast(_ msg: String, in win: UIWindow) {',
+              '        let lbl = UILabel(frame: CGRect(x: 40, y: 110, width: win.bounds.width - 80, height: 38))',
+              '        lbl.text = msg',
+              '        lbl.textColor = .white',
+              '        lbl.backgroundColor = UIColor.black.withAlphaComponent(0.75)',
+              '        lbl.textAlignment = .center',
+              '        lbl.font = .boldSystemFont(ofSize: 14)',
+              '        lbl.layer.cornerRadius = 10',
+              '        lbl.clipsToBounds = true',
+              '        lbl.layer.zPosition = 10001',
+              '        win.addSubview(lbl)',
+              '        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { lbl.removeFromSuperview() }',
+              '    }',
+              '    func setupButton() {',
+              '        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }',
+              '        guard let win = scenes.flatMap({ $0.windows }).first(where: { $0.isKeyWindow }) ?? scenes.flatMap({ $0.windows }).first else { return }',
+              '        if win.viewWithTag(998877) != nil { return }',
+              '        let btn = UIButton(type: .custom)',
+              '        btn.tag = 998877',
+              '        btn.frame = CGRect(x: (win.bounds.width - 66) / 2, y: win.bounds.height - 230, width: 66, height: 66)',
+              '        btn.autoresizingMask = [.flexibleLeftMargin, .flexibleRightMargin, .flexibleTopMargin]',
+              '        btn.backgroundColor = UIColor(white: 1.0, alpha: 0.95)',
+              '        btn.layer.cornerRadius = 33',
+              '        btn.layer.borderWidth = 4',
+              '        btn.layer.borderColor = UIColor.systemGray3.cgColor',
+              '        btn.layer.zPosition = 9999',
+              '        btn.addAction(UIAction { [weak self, weak btn, weak win] _ in',
+              '            guard let self = self, let btn = btn, let win = win else { return }',
+              '            UIView.animate(withDuration: 0.08, animations: { btn.transform = CGAffineTransform(scaleX: 0.85, y: 0.85) }) { _ in',
