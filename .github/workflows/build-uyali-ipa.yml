@@ -328,24 +328,74 @@ jobs:
           import os, re, sys, plistlib
 
           APP = "Phyroath Beauty Cam"
+
+          # Automatic beautify strength, 0 to 100 (light = 25, medium = 40, strong = 60).
+          # Only whitening and smoothing are free under the SDK license.
+          AUTO_WHITE = 40
+          AUTO_SKIN = 40
+
           TEXTS = {
               "NSCameraUsageDescription": "Use the camera to take photos and videos",
               "NSMicrophoneUsageDescription": "Record audio",
               "NSPhotoLibraryAddUsageDescription": "Save photos and videos",
               "NSPhotoLibraryUsageDescription": "Save photos and videos",
           }
+
+          # Every Chinese text shown in the app, matched as a whole quoted string
           tr = {
-              "磨皮": "Smooth", "美白": "Whiten", "红润": "Rosy",
-              "瘦脸": "Slim Face", "大眼": "Big Eyes", "瘦身": "Slim Body",
-              "美颜": "Beauty", "美型": "Reshape", "美体": "Body",
-              "美妆": "Makeup", "腮红": "Blush", "口红": "Lipstick",
-              "眉毛": "Eyebrow", "滤镜": "Filters", "原图": "Original",
-              "重置": "Reset", "拍照": "Photo", "录制": "Record",
-              "保存": "Save", "切换": "Switch", "开启": "On", "关闭": "Off",
+              # home screen and top bar
+              "相机美颜": "Camera Beauty", "图片美颜": "Photo Beauty",
+              "关闭": "Close", "切换": "Flip", "保存": "Save",
+              # bottom menu
+              "美颜": "Beauty", "美型": "Reshape", "美体": "Body", "美妆": "Makeup",
+              # Beauty
+              "美白": "Whiten", "磨皮": "Smooth", "亮眼": "Bright Eyes",
+              "白牙": "Whiten Teeth", "黑眼圈": "Dark Circles",
+              # Reshape (face)
+              "小头": "Small Head", "瘦脸": "Slim Face", "窄脸": "Narrow Face",
+              "V脸": "V-Face", "小脸": "Small Face", "下巴": "Chin",
+              "额头": "Forehead", "颧骨": "Cheekbones", "大眼": "Big Eyes",
+              "眼距": "Eye Distance", "开眼角": "Eye Corners", "眼睑下至": "Lower Eyelids",
+              "瘦鼻": "Slim Nose", "鼻翼": "Nose Wings", "长鼻": "Nose Length",
+              "山根": "Nose Bridge", "眉间距": "Brow Distance", "眉粗细": "Brow Thickness",
+              "嘴型": "Mouth Shape",
+              # Body
+              "瘦身": "Slim Body", "瘦腰": "Slim Waist", "瘦腿": "Slim Legs",
+              "窄肩": "Narrow Shoulders", "瘦臂": "Slim Arms", "小腿": "Calves",
+              "收腹": "Slim Belly", "长腿": "Long Legs", "增高": "Taller",
+              "腿型": "Leg Shape", "天鹅颈": "Swan Neck", "直角肩": "Square Shoulders",
+              # Makeup categories
+              "眉毛": "Eyebrow", "眼妆": "Eye Shadow", "美瞳": "Contacts",
+              "腮红": "Blush", "口红": "Lipstick", "无": "None",
+              # Eyebrow styles
+              "标准眉": "Standard", "蹙颦眉": "Furrowed", "罥烟眉": "Misty",
+              "流星眉": "Meteor", "柳叶眉": "Willow Leaf", "秋波眉": "Autumn Ripple",
+              "弯月眉": "Crescent", "新月眉": "New Moon", "野生眉": "Natural",
+              "远山眉": "Distant Hills",
+              # Eye shadow, blush and lipstick colors
+              "大地色": "Earth Tone", "复古色": "Vintage", "方糖粉": "Sugar Pink",
+              "活力橘": "Vibrant Orange", "金棕色": "Golden Brown", "朋克棕": "Punk Brown",
+              "甜橙色": "Sweet Orange", "星光粉": "Starlight Pink", "烟粉色": "Smoky Pink",
+              "野蔷薇色": "Wild Rose", "元气橙": "Energy Orange", "胶片棕": "Film Brown",
+              "蜜糖棕": "Honey Brown", "星夜蓝": "Starry Blue", "极昼黑": "Polar Black",
+              "勿扰灰": "Quiet Gray", "春日粉": "Spring Pink", "甜茶绿": "Sweet Tea Green",
+              "四叶草绿": "Clover Green", "旷野蓝": "Prairie Blue", "蔷薇粉灰": "Rose Gray",
+              "海风蓝": "Sea Breeze Blue", "奶杏色": "Milky Apricot", "奶橘色": "Milky Orange",
+              "蜜桃橘": "Peach Orange", "烟熏玫瑰": "Smoky Rose", "牛奶草莓": "Strawberry Milk",
+              "梅子色": "Plum", "豆沙粉": "Bean Paste Pink", "鬼魅红": "Ghost Red",
+              "浆果色": "Berry", "南瓜色": "Pumpkin", "石榴红": "Pomegranate Red",
+              "蜜桃色": "Peach", "珊瑚色": "Coral", "星光红": "Starlight Red",
+              "暗夜紫": "Midnight Purple", "少女粉": "Girly Pink",
+              # Messages
+              "提示": "Notice", "知道了": "OK", "取消": "Cancel", "去开启": "Enable",
+              "已保存至相册": "Saved to Photos", "相册权限未设置": "Photos permission not set",
+              "不支持此格式": "Unsupported format", "释放了": "Released",
           }
-          KEYS = sorted(tr, key=len, reverse=True)
+
           TEXT_EXT = (".swift", ".m", ".mm", ".h", ".xib", ".storyboard", ".strings")
+          CODE_EXT = (".swift", ".m", ".mm", ".h")
           SKIP = ("/Pods/", "/Carthage/", ".framework/", ".xcframework/", ".bundle/", "Tests/")
+          AUTO_FILES = ("BeautyFilterController.swift", "BeautyImageController.swift")
 
           def skip(path):
               return any(s in "/" + path.replace(os.sep, "/") for s in SKIP)
@@ -366,6 +416,8 @@ jobs:
           translated = 0
           plists = 0
           objc_files = []
+          auto_targets = []
+          code_files = []
 
           for root, _, files in os.walk("iOS_demo"):
               for name in files:
@@ -375,8 +427,8 @@ jobs:
                           text, enc = read_text(path)
                           if text is not None:
                               new = text
-                              for k in KEYS:
-                                  new = new.replace(k, tr[k])
+                              for zh, en in tr.items():
+                                  new = new.replace('"' + zh + '"', '"' + en + '"')
                               if name == "InfoPlist.strings":
                                   new = re.sub(
                                       r'("CFBundle(?:Display)?Name"\s*=\s*)"[^"]*"',
@@ -386,6 +438,11 @@ jobs:
                               if new != text:
                                   write_text(path, new, enc)
                                   translated += 1
+                          if name.endswith(CODE_EXT):
+                              code_files.append(path)
+
+                      if name in AUTO_FILES and not skip(path):
+                          auto_targets.append(path)
 
                       if name == "Info.plist" and not skip(path):
                           with open(path, "rb") as fh:
@@ -415,6 +472,26 @@ jobs:
                   except Exception as e:
                       print("WARNING:", path, "->", e)
 
+          # Automatic beautify: start the beauty engine with whitening and smoothing already on
+          ENGINE_OLD = "private let filter = UyaliBeautyEngine()"
+          ENGINE_NEW = ("private let filter: UyaliBeautyEngine = { let e = UyaliBeautyEngine(); "
+                        "e.white_delta = " + str(AUTO_WHITE) + "; e.skin_delta = " + str(AUTO_SKIN) + "; return e }()")
+          PANEL_OLD = "beautyView.delegate = self"
+          PANEL_NEW = (PANEL_OLD + "\n        beautyView.slider.value = filter.white_delta"
+                       + "\n        beautyView.valueLabel.text = String(format: \"%.1f\", filter.white_delta)")
+
+          auto_done = 0
+          for path in auto_targets:
+              text, enc = read_text(path)
+              if text is None:
+                  continue
+              if text.count(ENGINE_OLD) == 1 and text.count(PANEL_OLD) == 1:
+                  write_text(path, text.replace(ENGINE_OLD, ENGINE_NEW).replace(PANEL_OLD, PANEL_NEW), enc)
+                  auto_done += 1
+              else:
+                  print("WARNING: automatic beautify not added to", path, "(expected lines not found once)")
+
+          # Photo and video buttons
           if not objc_files:
               sys.exit("ERROR: no Objective-C (.m) file found to add the capture buttons to.")
 
@@ -424,11 +501,28 @@ jobs:
           with open(target, "a", encoding="utf-8") as fh:
               fh.write("\n" + code + "\n")
 
+          # Report any Chinese text that is still left in the app code
+          left = set()
+          lit = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
+          cjk = re.compile(r'[\u4e00-\u9fff]')
+          for path in code_files:
+              text, enc = read_text(path)
+              if text is None:
+                  continue
+              for line in text.splitlines():
+                  for m in lit.finditer(line.split("//")[0]):
+                      if cjk.search(m.group(1)):
+                          left.add(m.group(1))
+
           print("Files translated:", translated)
           print("Info.plist files patched:", plists)
           if plists == 0:
               print("WARNING: no Info.plist was patched, camera/photo permission texts may be missing")
+          print("Automatic beautify added to", auto_done, "file(s): whiten", AUTO_WHITE, "smooth", AUTO_SKIN)
           print("Capture code added to:", target)
+          print("Chinese text still left (log messages are fine):")
+          for s in sorted(left):
+              print("   ", s)
           PYEOF
 
       # Step 3: build the app without signing (SideStore signs it later)
