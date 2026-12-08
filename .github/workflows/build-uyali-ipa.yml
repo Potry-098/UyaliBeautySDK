@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build-ipa:
@@ -12,11 +12,328 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Step 1: write the photo/video capture code to a temporary file
+      - name: Write capture code
+        run: |
+          cat > /tmp/uyali_cap.m << 'OBJC'
+          #import <UIKit/UIKit.h>
+          #import <Photos/Photos.h>
+          #import <AVFoundation/AVFoundation.h>
+
+          static AVAssetWriter *gWr = nil;
+          static AVAssetWriterInput *gIn = nil;
+          static AVAssetWriterInputPixelBufferAdaptor *gAd = nil;
+          static BOOL gRec = NO;
+          static CMTime gSt;
+          static NSURL *gUrl = nil;
+          static NSTimer *gTm = nil;
+
+          static CGFloat UyaliArea(UIView *v) {
+              return v.bounds.size.width * v.bounds.size.height;
+          }
+
+          @interface UyaliCap : NSObject
+          @end
+
+          @implementation UyaliCap
+
+          // Timestamp text, always in the same format whatever the phone's clock or calendar settings
+          + (NSString *)ts {
+              static NSDateFormatter *f = nil;
+              static NSString *cached = nil;
+              static NSTimeInterval cachedAt = 0;
+              @synchronized (self) {
+                  NSTimeInterval now = floor([[NSDate date] timeIntervalSince1970]);
+                  if (!f) {
+                      f = [NSDateFormatter new];
+                      f.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+                      f.calendar = [NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian];
+                      f.dateFormat = @"yyyy-MM-dd HH:mm:ss";
+                  }
+                  if (!cached || now != cachedAt) {
+                      cached = [f stringFromDate:[NSDate date]];
+                      cachedAt = now;
+                  }
+                  return cached;
+              }
+          }
+
+          // Draw the timestamp on an image
+          + (UIImage *)st:(UIImage *)im {
+              if (!im) return nil;
+              NSString *s = [self ts];
+              CGSize z = im.size;
+              UIGraphicsBeginImageContextWithOptions(z, YES, im.scale);
+              [im drawInRect:CGRectMake(0, 0, z.width, z.height)];
+              CGFloat fs = MAX(18, round(z.width * 0.032));
+              NSDictionary *a = @{
+                  NSFontAttributeName: [UIFont monospacedDigitSystemFontOfSize:fs weight:UIFontWeightSemibold],
+                  NSForegroundColorAttributeName: [UIColor colorWithRed:1 green:0.88 blue:0.45 alpha:0.95]
+              };
+              CGSize tz = [s sizeWithAttributes:a];
+              CGFloat p = MAX(16, round(z.width * 0.035));
+              [s drawAtPoint:CGPointMake(z.width - tz.width - p, z.height - tz.height - p) withAttributes:a];
+              UIImage *o = UIGraphicsGetImageFromCurrentImageContext();
+              UIGraphicsEndImageContext();
+              return o ?: im;
+          }
+
+          // Find the biggest camera preview view
+          + (UIView *)fc:(UIView *)r {
+              UIView *b = nil;
+              for (UIView *v in r.subviews) {
+                  if (v.tag == 998877 || v.tag == 998878 || v.hidden || v.alpha < 0.1) continue;
+                  NSString *cn = NSStringFromClass([v class]);
+                  NSString *ln = NSStringFromClass([v.layer class]);
+                  BOOL hit = [cn containsString:@"MTKView"] || [cn containsString:@"GLKView"] ||
+                             [cn containsString:@"Preview"] || [cn containsString:@"Render"] ||
+                             [ln containsString:@"CAMetalLayer"] || [ln containsString:@"CAEAGLLayer"] ||
+                             [ln containsString:@"AVCaptureVideoPreviewLayer"];
+                  if (hit && (!b || UyaliArea(v) > UyaliArea(b))) b = v;
+                  UIView *s = [self fc:v];
+                  if (s && (!b || UyaliArea(s) > UyaliArea(b))) b = s;
+              }
+              return b;
+          }
+
+          // The view that the buttons are added to
+          + (UIView *)host {
+              UIWindow *w = nil;
+              for (UIScene *s in UIApplication.sharedApplication.connectedScenes) {
+                  if ([s isKindOfClass:[UIWindowScene class]] && s.activationState == UISceneActivationStateForegroundActive) {
+                      for (UIWindow *win in ((UIWindowScene *)s).windows) {
+                          if (win.isKeyWindow) { w = win; break; }
+                      }
+                      if (!w) w = ((UIWindowScene *)s).windows.firstObject;
+                      if (w) break;
+                  }
+              }
+              if (!w) w = UIApplication.sharedApplication.keyWindow ?: UIApplication.sharedApplication.windows.firstObject;
+              UIViewController *vc = w.rootViewController;
+              while (vc.presentedViewController) vc = vc.presentedViewController;
+              return vc.view ?: w;
+          }
+
+          // Small message at the top of the screen
+          + (void)msg:(NSString *)m {
+              UIView *h = [self host];
+              if (!h) return;
+              UILabel *l = [[UILabel alloc] initWithFrame:CGRectMake(40, 100, h.bounds.size.width - 80, 38)];
+              l.text = m;
+              l.textColor = UIColor.whiteColor;
+              l.backgroundColor = [UIColor colorWithWhite:0 alpha:0.78];
+              l.textAlignment = NSTextAlignmentCenter;
+              l.layer.cornerRadius = 10;
+              l.clipsToBounds = YES;
+              l.layer.zPosition = 10001;
+              [h addSubview:l];
+              dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                  [l removeFromSuperview];
+              });
+          }
+
+          // Ask for permission to add to the photo library
+          + (void)withPhotos:(void (^)(BOOL ok))done {
+              void (^handler)(PHAuthorizationStatus) = ^(PHAuthorizationStatus status) {
+                  BOOL ok = (status == PHAuthorizationStatusAuthorized);
+                  if (@available(iOS 14, *)) {
+                      ok = (status == PHAuthorizationStatusAuthorized || status == PHAuthorizationStatusLimited);
+                  }
+                  done(ok);
+              };
+              if (@available(iOS 14, *)) {
+                  [PHPhotoLibrary requestAuthorizationForAccessLevel:PHAccessLevelAddOnly handler:handler];
+              } else {
+                  [PHPhotoLibrary requestAuthorization:handler];
+              }
+          }
+
+          // Photo button
+          + (void)onPhoto:(UIButton *)pb {
+              UIView *h = [self host];
+              UIButton *vb = (UIButton *)[h viewWithTag:998878];
+              UIView *t = [self fc:h] ?: h;
+              pb.hidden = YES;
+              vb.hidden = YES;
+              UIGraphicsImageRendererFormat *fmt = [UIGraphicsImageRendererFormat preferredFormat];
+              fmt.scale = 3;
+              UIImage *im = [[[UIGraphicsImageRenderer alloc] initWithSize:t.bounds.size format:fmt]
+                  imageWithActions:^(UIGraphicsImageRendererContext *c) {
+                      [t drawViewHierarchyInRect:t.bounds afterScreenUpdates:NO];
+                  }];
+              pb.hidden = NO;
+              vb.hidden = NO;
+              im = [self st:im];
+              [self withPhotos:^(BOOL ok) {
+                  if (!ok) {
+                      dispatch_async(dispatch_get_main_queue(), ^{ [self msg:@"Allow Photos in Settings"]; });
+                      return;
+                  }
+                  [[PHPhotoLibrary sharedPhotoLibrary] performChanges:^{
+                      [PHAssetChangeRequest creationRequestForAssetFromImage:im];
+                  } completionHandler:^(BOOL saved, NSError *e) {
+                      dispatch_async(dispatch_get_main_queue(), ^{
+                          [self msg:(saved ? @"Saved HD Photo!" : @"Photo Save Failed")];
+                      });
+                  }];
+              }];
+          }
+
+          // Video button (tap to start, tap again to stop and save)
+          + (void)onVid:(UIButton *)vb {
+              UIView *h = [self host];
+              UIButton *pb = (UIButton *)[h viewWithTag:998877];
+              if (!gRec) {
+                  UIView *src = [self fc:h] ?: h;
+                  CGSize bs = src.bounds.size;
+                  CGFloat k = 1280.0 / MAX(MAX(bs.width, bs.height), 1.0);
+                  CGFloat vw = floor(bs.width * k / 2.0) * 2.0;
+                  CGFloat vh = floor(bs.height * k / 2.0) * 2.0;
+                  if (vw < 2 || vh < 2) { [self msg:@"Camera view not found"]; return; }
+                  NSString *p = [NSTemporaryDirectory() stringByAppendingPathComponent:@"uyali_rec.mp4"];
+                  [[NSFileManager defaultManager] removeItemAtPath:p error:nil];
+                  gUrl = [NSURL fileURLWithPath:p];
+                  NSError *e = nil;
+                  gWr = [[AVAssetWriter alloc] initWithURL:gUrl fileType:AVFileTypeMPEG4 error:&e];
+                  if (!gWr) { [self msg:@"Cannot start video"]; return; }
+                  gIn = [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeVideo
+                                                           outputSettings:@{AVVideoCodecKey: AVVideoCodecTypeH264,
+                                                                            AVVideoWidthKey: @(vw),
+                                                                            AVVideoHeightKey: @(vh)}];
+                  gIn.expectsMediaDataInRealTime = YES;
+                  NSDictionary *attrs = @{(id)kCVPixelBufferPixelFormatTypeKey: @(kCVPixelFormatType_32BGRA),
+                                          (id)kCVPixelBufferWidthKey: @(vw),
+                                          (id)kCVPixelBufferHeightKey: @(vh)};
+                  gAd = [AVAssetWriterInputPixelBufferAdaptor assetWriterInputPixelBufferAdaptorWithAssetWriterInput:gIn
+                                                                                        sourcePixelBufferAttributes:attrs];
+                  if (![gWr canAddInput:gIn]) { [self msg:@"Cannot start video"]; return; }
+                  [gWr addInput:gIn];
+                  if (![gWr startWriting]) { [self msg:@"Cannot start video"]; return; }
+                  gSt = kCMTimeInvalid;
+                  gRec = YES;
+                  vb.layer.cornerRadius = 14;
+                  [self msg:@"Recording Video..."];
+                  gTm = [NSTimer scheduledTimerWithTimeInterval:(1.0 / 24.0) repeats:YES block:^(NSTimer *tm) {
+                      if (!gRec || !gIn.readyForMoreMediaData) return;
+                      UIView *tv = [self fc:h] ?: h;
+                      pb.hidden = YES;
+                      vb.hidden = YES;
+                      UIGraphicsBeginImageContextWithOptions(CGSizeMake(vw, vh), YES, 1);
+                      [tv drawViewHierarchyInRect:CGRectMake(0, 0, vw, vh) afterScreenUpdates:NO];
+                      UIImage *sn = UIGraphicsGetImageFromCurrentImageContext();
+                      UIGraphicsEndImageContext();
+                      pb.hidden = NO;
+                      vb.hidden = NO;
+                      sn = [self st:sn];
+                      if (!sn) return;
+                      CVPixelBufferRef px = NULL;
+                      CVPixelBufferPoolCreatePixelBuffer(NULL, gAd.pixelBufferPool, &px);
+                      if (!px) return;
+                      CVPixelBufferLockBaseAddress(px, 0);
+                      CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+                      CGContextRef c = CGBitmapContextCreate(CVPixelBufferGetBaseAddress(px), vw, vh, 8,
+                                                             CVPixelBufferGetBytesPerRow(px), cs,
+                                                             kCGBitmapByteOrder32Little | kCGImageAlphaNoneSkipFirst);
+                      CGColorSpaceRelease(cs);
+                      if (c) {
+                          CGContextDrawImage(c, CGRectMake(0, 0, vw, vh), sn.CGImage);
+                          CGContextRelease(c);
+                      }
+                      CVPixelBufferUnlockBaseAddress(px, 0);
+                      CMTime n = CMTimeMakeWithSeconds(CACurrentMediaTime(), 600);
+                      if (CMTIME_IS_INVALID(gSt)) {
+                          gSt = n;
+                          [gWr startSessionAtSourceTime:gSt];
+                      }
+                      [gAd appendPixelBuffer:px withPresentationTime:n];
+                      CVPixelBufferRelease(px);
+                  }];
+              } else {
+                  gRec = NO;
+                  [gTm invalidate];
+                  gTm = nil;
+                  vb.layer.cornerRadius = 33;
+                  if (CMTIME_IS_INVALID(gSt)) {
+                      [gWr cancelWriting];
+                      [self msg:@"No video captured"];
+                      return;
+                  }
+                  [gIn markAsFinished];
+                  [gWr finishWritingWithCompletionHandler:^{
+                      [self withPhotos:^(BOOL ok) {
+                          if (!ok) {
+                              dispatch_async(dispatch_get_main_queue(), ^{ [self msg:@"Allow Photos in Settings"]; });
+                              return;
+                          }
+                          [[PHPhotoLibrary sharedPhotoLibrary] performChanges:^{
+                              [PHAssetChangeRequest creationRequestForAssetFromVideoAtFileURL:gUrl];
+                          } completionHandler:^(BOOL saved, NSError *e) {
+                              dispatch_async(dispatch_get_main_queue(), ^{
+                                  [self msg:(saved ? @"Saved MP4 Video!" : @"Video Save Failed")];
+                              });
+                          }];
+                      }];
+                  }];
+              }
+          }
+
+          // Add the two buttons (photo = white, video = red)
+          + (void)setup {
+              UIView *h = [self host];
+              if (!h) return;
+              UIView *oldP = [h viewWithTag:998877];
+              if (oldP) {
+                  [h bringSubviewToFront:oldP];
+                  UIView *oldV = [h viewWithTag:998878];
+                  if (oldV) [h bringSubviewToFront:oldV];
+                  return;
+              }
+              CGFloat cx = h.bounds.size.width / 2.0;
+              CGFloat y = h.bounds.size.height - 230;
+              UIButton *pb = [UIButton buttonWithType:UIButtonTypeCustom];
+              pb.tag = 998877;
+              pb.frame = CGRectMake(cx - 80, y, 66, 66);
+              pb.backgroundColor = [UIColor colorWithWhite:1 alpha:0.95];
+              pb.layer.cornerRadius = 33;
+              pb.layer.borderWidth = 4;
+              pb.layer.borderColor = [UIColor systemGray3Color].CGColor;
+              pb.layer.zPosition = 9999;
+              [pb addTarget:self action:@selector(onPhoto:) forControlEvents:UIControlEventTouchUpInside];
+              UIButton *vb = [UIButton buttonWithType:UIButtonTypeCustom];
+              vb.tag = 998878;
+              vb.frame = CGRectMake(cx + 14, y, 66, 66);
+              vb.backgroundColor = [UIColor systemRedColor];
+              vb.layer.cornerRadius = 33;
+              vb.layer.borderWidth = 4;
+              vb.layer.borderColor = [UIColor whiteColor].CGColor;
+              vb.layer.zPosition = 9999;
+              [vb addTarget:self action:@selector(onVid:) forControlEvents:UIControlEventTouchUpInside];
+              [h addSubview:pb];
+              [h addSubview:vb];
+          }
+
+          + (void)load {
+              [NSTimer scheduledTimerWithTimeInterval:1.5 repeats:YES block:^(NSTimer *t) {
+                  [self setup];
+              }];
+          }
+
+          @end
+          OBJC
+
+      # Step 2: rename the app, translate the UI, add the capture code
       - name: Patch App
         run: |
-          python3 - << 'EOF'
-          import os, re, plistlib
+          python3 - << 'PYEOF'
+          import os, re, sys, plistlib
+
           APP = "Phyroath Beauty Cam"
+          TEXTS = {
+              "NSCameraUsageDescription": "Use the camera to take photos and videos",
+              "NSMicrophoneUsageDescription": "Record audio",
+              "NSPhotoLibraryAddUsageDescription": "Save photos and videos",
+              "NSPhotoLibraryUsageDescription": "Save photos and videos",
+          }
           tr = {
               "磨皮": "Smooth", "美白": "Whiten", "红润": "Rosy",
               "瘦脸": "Slim Face", "大眼": "Big Eyes", "瘦身": "Slim Body",
@@ -24,109 +341,162 @@ jobs:
               "美妆": "Makeup", "腮红": "Blush", "口红": "Lipstick",
               "眉毛": "Eyebrow", "滤镜": "Filters", "原图": "Original",
               "重置": "Reset", "拍照": "Photo", "录制": "Record",
-              "保存": "Save", "切换": "Switch", "开启": "On", "关闭": "Off"
+              "保存": "Save", "切换": "Switch", "开启": "On", "关闭": "Off",
           }
-          ms = []
-          for r, _, fs in os.walk("iOS_demo"):
-              for f in fs:
-                  p = os.path.join(r, f)
-                  if f.endswith((".swift", ".m", ".mm", ".h", ".xib", ".storyboard", ".strings")):
-                      try:
-                          t = open(p, encoding="utf-8").read()
-                          nt = t
-                          for k, v in tr.items():
-                              nt = nt.replace(k, v)
-                          if nt != t:
-                              open(p, "w", encoding="utf-8").write(nt)
-                      except Exception:
-                          pass
-                  if f == "Info.plist":
-                      try:
-                          pl = plistlib.load(open(p, "rb"))
+          KEYS = sorted(tr, key=len, reverse=True)
+          TEXT_EXT = (".swift", ".m", ".mm", ".h", ".xib", ".storyboard", ".strings")
+          SKIP = ("/Pods/", "/Carthage/", ".framework/", ".xcframework/", ".bundle/", "Tests/")
+
+          def skip(path):
+              return any(s in "/" + path.replace(os.sep, "/") for s in SKIP)
+
+          def read_text(path):
+              for enc in ("utf-8", "utf-16"):
+                  try:
+                      with open(path, encoding=enc) as fh:
+                          return fh.read(), enc
+                  except (UnicodeError, OSError):
+                      continue
+              return None, None
+
+          def write_text(path, text, enc):
+              with open(path, "w", encoding=enc) as fh:
+                  fh.write(text)
+
+          translated = 0
+          plists = 0
+          objc_files = []
+
+          for root, _, files in os.walk("iOS_demo"):
+              for name in files:
+                  path = os.path.join(root, name)
+                  try:
+                      if name.endswith(TEXT_EXT):
+                          text, enc = read_text(path)
+                          if text is not None:
+                              new = text
+                              for k in KEYS:
+                                  new = new.replace(k, tr[k])
+                              if name == "InfoPlist.strings":
+                                  new = re.sub(
+                                      r'("CFBundle(?:Display)?Name"\s*=\s*)"[^"]*"',
+                                      lambda m: m.group(1) + '"' + APP + '"',
+                                      new,
+                                  )
+                              if new != text:
+                                  write_text(path, new, enc)
+                                  translated += 1
+
+                      if name == "Info.plist" and not skip(path):
+                          with open(path, "rb") as fh:
+                              pl = plistlib.load(fh)
+                          if "NSExtension" in pl or pl.get("CFBundlePackageType") in ("FMWK", "BNDL"):
+                              continue
                           pl["CFBundleDisplayName"] = APP
                           pl["CFBundleName"] = APP
-                          pl["NSPhotoLibraryAddUsageDescription"] = "Save photos and videos"
-                          pl["NSPhotoLibraryUsageDescription"] = "Save photos and videos"
-                          pl["NSMicrophoneUsageDescription"] = "Record audio"
-                          plistlib.dump(pl, open(p, "wb"))
-                      except Exception:
-                          pass
-                  if f == "project.pbxproj":
-                      try:
-                          txt = re.sub(
-                              r'INFOPLIST_KEY_CFBundleDisplayName\s*=\s*[^;]+;',
-                              f'INFOPLIST_KEY_CFBundleDisplayName = "{APP}";',
-                              open(p, encoding="utf-8").read()
-                          )
-                          open(p, "w", encoding="utf-8").write(txt)
-                      except Exception:
-                          pass
-                  if f.endswith(".m"):
-                      ms.append(p)
-          lines = [
-              '#import <UIKit/UIKit.h>',
-              '#import <Photos/Photos.h>',
-              '#import <AVFoundation/AVFoundation.h>',
-              'static AVAssetWriter *gWr=nil; static AVAssetWriterInput *gIn=nil;',
-              'static AVAssetWriterInputPixelBufferAdaptor *gAd=nil;',
-              'static BOOL gRec=NO; static CMTime gSt; static NSURL *gUrl=nil; static NSTimer *gTm=nil;',
-              '@interface UyaliCap:NSObject @end',
-              '@implementation UyaliCap',
-              '+(NSString*)ts{static NSDateFormatter*f=nil;if(!f){f=[NSDateFormatter new];',
-              'f.dateFormat=@"yyyy-MM-dd HH:mm:ss";}return[f stringFromDate:[NSDate date]];}',
-              '+(UIImage*)st:(UIImage*)im{if(!im)return nil;NSString*s=[self ts];CGSize z=im.size;',
-              'UIGraphicsBeginImageContextWithOptions(z,YES,im.scale);[im drawInRect:CGRectMake(0,0,z.width,z.height)];',
-              'CGFloat fs=MAX(18,round(z.width*0.032));NSDictionary*a=@{NSFontAttributeName:',
-              '[UIFont monospacedDigitSystemFontOfSize:fs weight:UIFontWeightSemibold],',
-              'NSForegroundColorAttributeName:[UIColor colorWithRed:1 green:0.88 blue:0.45 alpha:0.95]};',
-              'CGSize tz=[s sizeWithAttributes:a];CGFloat p=MAX(16,round(z.width*0.035));',
-              '[s drawAtPoint:CGPointMake(z.width-tz.width-p,z.height-tz.height-p) withAttributes:a];',
-              'UIImage*o=UIGraphicsGetImageFromCurrentImageContext();UIGraphicsEndImageContext();return o?:im;}',
-              '+(UIView*)fc:(UIView*)r{UIView*b=nil;for(UIView*v in r.subviews){',
-              'if(v.tag==998877||v.tag==998878||v.hidden||v.alpha<0.1)continue;',
-              'NSString*cn=NSStringFromClass([v class]),*ln=NSStringFromClass([v.layer class]);',
-              'if([cn containsString:@"MTKView"]||[cn containsString:@"GLKView"]||',
-              '[cn containsString:@"Preview"]||[cn containsString:@"Render"]||',
-              '[ln containsString:@"CAMetalLayer"]||[ln containsString:@"CAEAGLLayer"]||',
-              '[ln containsString:@"AVCaptureVideoPreviewLayer"]){',
-              'if(!b||v.bounds.size.width*v.bounds.size.height>b.bounds.size.width*b.bounds.size.height)b=v;}',
-              'UIView*s=[self fc:v];if(s&&(!b||s.bounds.size.width*s.bounds.size.height>b.bounds.size.width*b.bounds.size.height))b=s;}return b;}',
-              '+(UIView*)host{UIWindow*w=nil;for(UIScene*s in UIApplication.sharedApplication.connectedScenes){',
-              'if([s isKindOfClass:[UIWindowScene class]]&&s.activationState==UISceneActivationStateForegroundActive){',
-              'for(UIWindow*win in ((UIWindowScene*)s).windows){if(win.isKeyWindow){w=win;break;}}',
-              'if(!w)w=((UIWindowScene*)s).windows.firstObject;if(w)break;}}',
-              'if(!w)w=UIApplication.sharedApplication.keyWindow?:UIApplication.sharedApplication.windows.firstObject;',
-              'UIViewController*vc=w.rootViewController;while(vc.presentedViewController)vc=vc.presentedViewController;return vc.view?:w;}',
-              '+(void)msg:(NSString*)m{UIView*h=[self host];if(!h)return;',
-              'UILabel*l=[[UILabel alloc]initWithFrame:CGRectMake(40,100,h.bounds.size.width-80,38)];',
-              'l.text=m;l.textColor=UIColor.whiteColor;l.backgroundColor=[UIColor colorWithWhite:0 alpha:0.78];',
-              'l.textAlignment=NSTextAlignmentCenter;l.layer.cornerRadius=10;l.clipsToBounds=YES;l.layer.zPosition=10001;[h addSubview:l];',
-              'dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(1.6*NSEC_PER_SEC)),dispatch_get_main_queue(),^{[l removeFromSuperview];});}',
-              '+(void)onPhoto:(UIButton*)pb{UIView*h=[self host];UIButton*vb=(UIButton*)[h viewWithTag:998878];',
-              'UIView*t=[self fc:h]?:h;pb.hidden=YES;vb.hidden=YES;',
-              'UIGraphicsImageRendererFormat*fmt=[UIGraphicsImageRendererFormat preferredFormat];fmt.scale=3;',
-              'UIImage*im=[[[UIGraphicsImageRenderer alloc]initWithSize:t.bounds.size format:fmt]imageWithActions:^(UIGraphicsImageRendererContext*c){',
-              '[t drawViewHierarchyInRect:t.bounds afterScreenUpdates:NO];}];pb.hidden=NO;vb.hidden=NO;im=[self st:im];',
-              '[PHPhotoLibrary requestAuthorizationForAccessLevel:PHAccessLevelAddOnly handler:^(PHAuthorizationStatus st){',
-              '[[PHPhotoLibrary sharedPhotoLibrary]performChanges:^{[PHAssetChangeRequest creationRequestForAssetFromImage:im];}',
-              'completionHandler:^(BOOL ok,NSError*e){dispatch_async(dispatch_get_main_queue(),^{[self msg:(ok?@"Saved HD Photo!":@"Allow Photos in Settings")];});}];}];}',
-              '+(void)onVid:(UIButton*)vb{UIView*h=[self host];UIButton*pb=(UIButton*)[h viewWithTag:998877];',
-              'if(!gRec){NSString*p=[NSTemporaryDirectory() stringByAppendingPathComponent:@"uyali_rec.mp4"];',
-              '[[NSFileManager defaultManager]removeItemAtPath:p error:nil];gUrl=[NSURL fileURLWithPath:p];CGFloat vw=720,vh=1280;NSError*e=nil;',
-              'gWr=[[AVAssetWriter alloc]initWithURL:gUrl fileType:AVFileTypeMPEG4 error:&e];',
-              'gIn=[AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeVideo outputSettings:@{AVVideoCodecKey:AVVideoCodecTypeH264,AVVideoWidthKey:@(vw),AVVideoHeightKey:@(vh)}];',
-              'gIn.expectsMediaDataInRealTime=YES;gAd=[AVAssetWriterInputPixelBufferAdaptor assetWriterInputPixelBufferAdaptorWithAssetWriterInput:gIn sourcePixelBufferAttributes:nil];',
-              '[gWr addInput:gIn];[gWr startWriting];gSt=kCMTimeInvalid;gRec=YES;vb.layer.cornerRadius=14;[self msg:@"Recording Video..."];',
-              'gTm=[NSTimer scheduledTimerWithTimeInterval:(1.0/24.0) repeats:YES block:^(NSTimer*tm){',
-              'if(!gRec||!gIn.readyForMoreMediaData)return;UIView*tv=[self fc:h]?:h;pb.hidden=YES;vb.hidden=YES;',
-              'UIGraphicsBeginImageContextWithOptions(CGSizeMake(vw,vh),YES,1);[tv drawViewHierarchyInRect:CGRectMake(0,0,vw,vh) afterScreenUpdates:NO];',
-              'UIImage*sn=UIGraphicsGetImageFromCurrentImageContext();UIGraphicsEndImageContext();pb.hidden=NO;vb.hidden=NO;sn=[self st:sn];',
-              'if(sn){CVPixelBufferRef px=NULL;CVPixelBufferPoolCreatePixelBuffer(NULL,gAd.pixelBufferPool,&px);',
-              'if(px){CVPixelBufferLockBaseAddress(px,0);CGColorSpaceRef cs=CGColorSpaceCreateDeviceRGB();',
-              'CGContextRef c=CGBitmapContextCreate(CVPixelBufferGetBaseAddress(px),vw,vh,8,CVPixelBufferGetBytesPerRow(px),cs,kCGImageAlphaNoneSkipFirst);',
-              'CGColorSpaceRelease(cs);CGContextTranslateCTM(c,0,vh);CGContextScaleCTM(c,1,-1);',
-              'CGContextDrawImage(c,CGRectMake(0,0,vw,vh),sn.CGImage);CGContextRelease(c);CVPixelBufferUnlockBaseAddress(px,0);',
-              'CMTime n=CMTimeMakeWithSeconds(CACurrentMediaTime(),600);if(CMTIME_IS_INVALID(gSt)){gSt=n;[gWr startSessionAtSourceTime:gSt];}',
-              '[gAd appendPixelBuffer:px withPresentationTime:n];CVPixelBufferRelease(px);}}}];',
-              '}else{gRec=NO;[gTm invalidate];gTm=nil;vb.layer.cornerRadius=33;[gIn markAsFinished];',
-              '[gWr finishWritingWithCompletionHandler:^{[PHPhotoLibrary requestAuthorizationForAccessLevel:PHAccessLevelAddOnly handler:^(PHAuthorizationStatus st){',
+                          pl.update(TEXTS)
+                          with open(path, "wb") as fh:
+                              plistlib.dump(pl, fh)
+                          plists += 1
+
+                      if name == "project.pbxproj":
+                          text, enc = read_text(path)
+                          if text is not None:
+                              new = re.sub(
+                                  r'INFOPLIST_KEY_CFBundleDisplayName\s*=\s*[^;]+;',
+                                  'INFOPLIST_KEY_CFBundleDisplayName = "' + APP + '";',
+                                  text,
+                              )
+                              if new != text:
+                                  write_text(path, new, enc)
+
+                      if name.endswith(".m") and not skip(path):
+                          objc_files.append(path)
+                  except Exception as e:
+                      print("WARNING:", path, "->", e)
+
+          if not objc_files:
+              sys.exit("ERROR: no Objective-C (.m) file found to add the capture buttons to.")
+
+          target = sorted(objc_files, key=lambda x: ("AppDelegate" not in x, len(x)))[0]
+          with open("/tmp/uyali_cap.m", encoding="utf-8") as fh:
+              code = fh.read()
+          with open(target, "a", encoding="utf-8") as fh:
+              fh.write("\n" + code + "\n")
+
+          print("Files translated:", translated)
+          print("Info.plist files patched:", plists)
+          if plists == 0:
+              print("WARNING: no Info.plist was patched, camera/photo permission texts may be missing")
+          print("Capture code added to:", target)
+          PYEOF
+
+      # Step 3: build the app without signing (SideStore signs it later)
+      - name: Build Unsigned iOS App
+        run: |
+          set -e
+          PODFILE=$(find iOS_demo -maxdepth 3 -name Podfile -not -path "*/Pods/*" | head -n 1)
+          if [ -n "$PODFILE" ]; then
+            PODDIR=$(dirname "$PODFILE")
+            if [ ! -d "$PODDIR/Pods" ]; then
+              (cd "$PODDIR" && pod install)
+            fi
+          fi
+
+          WS=$(find iOS_demo -maxdepth 4 -name "*.xcworkspace" -not -path "*/Pods/*" -not -path "*.xcodeproj/*" | head -n 1)
+          PRJ=$(find iOS_demo -maxdepth 4 -name "*.xcodeproj" -not -path "*/Pods/*" | head -n 1)
+          echo "Workspace: $WS"
+          echo "Project: $PRJ"
+          if [ -z "$PRJ" ]; then
+            echo "ERROR: no .xcodeproj found inside iOS_demo"
+            exit 1
+          fi
+          if [ -n "$WS" ]; then
+            FLAG="-workspace"
+            TARGET="$WS"
+          else
+            FLAG="-project"
+            TARGET="$PRJ"
+          fi
+
+          xcodebuild -list -project "$PRJ"
+          SCHEME=$(xcodebuild -list -json -project "$PRJ" | python3 -c "import sys, json; d = json.load(sys.stdin); s = [x for x in d['project'].get('schemes', []) if 'Test' not in x]; print(s[0] if s else '')")
+          echo "Using scheme: $SCHEME"
+          if [ -z "$SCHEME" ]; then
+            echo "ERROR: no scheme found"
+            exit 1
+          fi
+
+          xcodebuild $FLAG "$TARGET" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      # Step 4: pack the app into an IPA file
+      - name: Package IPA
+        run: |
+          set -e
+          APP_PATH=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            echo "ERROR: built .app not found"
+            exit 1
+          fi
+          rm -rf Payload
+          mkdir Payload
+          cp -R "$APP_PATH" Payload/
+          zip -qry Phyroath-Beauty-Cam.ipa Payload
+          ls -la Phyroath-Beauty-Cam.ipa
+
+      # Step 5: make the IPA downloadable from the run page
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Phyroath-Beauty-Cam-IPA
+          path: Phyroath-Beauty-Cam.ipa
