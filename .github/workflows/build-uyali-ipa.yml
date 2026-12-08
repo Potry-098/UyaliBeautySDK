@@ -14,35 +14,23 @@ jobs:
 
       - name: Patch App Name, English UI, Timestamped Photo & Video Capture
         run: |
-          cat << 'EOF' > patch.py
-          import os, re, plistlib
+          python3 -c '
+          import os, re, plistlib, base64
 
           APP_NAME = "Phyroath Beauty Cam"
-
-          tr = {
-              "磨皮": "Smooth", "美白": "Whiten", "红润": "Rosy",
-              "瘦脸": "Slim Face", "大眼": "Big Eyes", "瘦身": "Slim Body",
-              "美颜": "Beauty", "美型": "Reshape", "美体": "Body",
-              "美妆": "Makeup", "腮红": "Blush", "口红": "Lipstick",
-              "眉毛": "Eyebrow", "滤镜": "Filters", "原图": "Original",
-              "重置": "Reset", "拍照": "Photo", "录制": "Record",
-              "保存": "Save", "切换": "Switch", "开启": "On", "关闭": "Off"
-          }
+          tr = {"磨皮":"Smooth","美白":"Whiten","红润":"Rosy","瘦脸":"Slim Face","大眼":"Big Eyes","瘦身":"Slim Body","美颜":"Beauty","美型":"Reshape","美体":"Body","美妆":"Makeup","腮红":"Blush","口红":"Lipstick","眉毛":"Eyebrow","滤镜":"Filters","原图":"Original","重置":"Reset","拍照":"Photo","录制":"Record","保存":"Save","切换":"Switch","开启":"On","关闭":"Off"}
 
           m_files = []
           for r, _, fs in os.walk("iOS_demo"):
               for f in fs:
                   p = os.path.join(r, f)
-                  if f.endswith((".swift", ".m", ".mm", ".h", ".xib", ".storyboard", ".strings")):
+                  if f.endswith((".swift",".m",".mm",".h",".xib",".storyboard",".strings")):
                       try:
                           t = open(p, encoding="utf-8").read()
                           nt = t
-                          for k, v in tr.items():
-                              nt = nt.replace(k, v)
-                          if nt != t:
-                              open(p, "w", encoding="utf-8").write(nt)
-                      except Exception:
-                          pass
+                          for k, v in tr.items(): nt = nt.replace(k, v)
+                          if nt != t: open(p, "w", encoding="utf-8").write(nt)
+                      except Exception: pass
                   if f == "Info.plist":
                       try:
                           pl = plistlib.load(open(p, "rb"))
@@ -52,156 +40,14 @@ jobs:
                           pl["NSPhotoLibraryUsageDescription"] = "Save photos and videos"
                           pl["NSMicrophoneUsageDescription"] = "Record video audio"
                           plistlib.dump(pl, open(p, "wb"))
-                      except Exception:
-                          pass
+                      except Exception: pass
                   if f == "InfoPlist.strings":
-                      try:
-                          open(p, "w", encoding="utf-8").write(
-                              f'"CFBundleDisplayName" = "{APP_NAME}";\n"CFBundleName" = "{APP_NAME}";\n'
-                          )
-                      except Exception:
-                          pass
+                      try: open(p, "w", encoding="utf-8").write(f"\"CFBundleDisplayName\" = \"{APP_NAME}\";\n\"CFBundleName\" = \"{APP_NAME}\";\n")
+                      except Exception: pass
                   if f == "project.pbxproj":
                       try:
-                          txt = open(p, encoding="utf-8").read()
-                          txt = re.sub(
-                              r'INFOPLIST_KEY_CFBundleDisplayName\s*=\s*[^;]+;',
-                              f'INFOPLIST_KEY_CFBundleDisplayName = "{APP_NAME}";',
-                              txt
-                          )
+                          txt = re.sub(r"INFOPLIST_KEY_CFBundleDisplayName\s*=\s*[^;]+;", f"INFOPLIST_KEY_CFBundleDisplayName = \"{APP_NAME}\";", open(p, encoding="utf-8").read())
                           open(p, "w", encoding="utf-8").write(txt)
-                      except Exception:
-                          pass
-                  if f.endswith(".m"):
-                      m_files.append(p)
+                      except Exception: pass
+                  if f.endswith(".m"): m_files.append(p)
 
-          objc = """
-          #import <UIKit/UIKit.h>
-          #import <Photos/Photos.h>
-          #import <CoreImage/CoreImage.h>
-          #import <AVFoundation/AVFoundation.h>
-          #import <objc/runtime.h>
-
-          static CVPixelBufferRef gLastBuf = NULL;
-          static CIContext *gCICtx = nil;
-          static AVAssetWriter *gWriter = nil;
-          static AVAssetWriterInput *gVideoIn = nil;
-          static AVAssetWriterInputPixelBufferAdaptor *gAdaptor = nil;
-          static BOOL gIsRecording = NO;
-          static CMTime gStartTime;
-          static NSURL *gOutURL = nil;
-          static NSTimer *gTimer = nil;
-
-          @interface UyaliShutter : NSObject
-          @end
-
-          @implementation UyaliShutter
-
-          + (NSString *)currentTimestamp {
-              static NSDateFormatter *fmt = nil;
-              static dispatch_once_t onceToken;
-              dispatch_once(&onceToken, ^{
-                  fmt = [[NSDateFormatter alloc] init];
-                  fmt.dateFormat = @"yyyy-MM-dd HH:mm:ss";
-              });
-              return [fmt stringFromDate:[NSDate date]];
-          }
-
-          + (UIImage *)burnTimestampOntoImage:(UIImage *)image {
-              if (!image) return nil;
-              NSString *ts = [self currentTimestamp];
-              CGSize size = image.size;
-              UIGraphicsBeginImageContextWithOptions(size, YES, image.scale);
-              [image drawInRect:CGRectMake(0, 0, size.width, size.height)];
-              CGFloat fontSize = MAX(18.0, round(size.width * 0.032));
-              UIFont *font = [UIFont monospacedDigitSystemFontOfSize:fontSize weight:UIFontWeightSemibold];
-              NSShadow *shadow = [[NSShadow alloc] init];
-              shadow.shadowColor = [UIColor colorWithWhite:0 alpha:0.85];
-              shadow.shadowOffset = CGSizeMake(1.5, 1.5);
-              shadow.shadowBlurRadius = 3.0;
-              NSDictionary *attrs = @{
-                  NSFontAttributeName: font,
-                  NSForegroundColorAttributeName: [UIColor colorWithRed:1.0 green:0.88 blue:0.45 alpha:0.95],
-                  NSShadowAttributeName: shadow
-              };
-              CGSize textSize = [ts sizeWithAttributes:attrs];
-              CGFloat pad = MAX(16.0, round(size.width * 0.035));
-              CGRect textRect = CGRectMake(size.width - textSize.width - pad, size.height - textSize.height - pad, textSize.width, textSize.height);
-              [ts drawInRect:textRect withAttributes:attrs];
-              UIImage *stamped = UIGraphicsGetImageFromCurrentImageContext();
-              UIGraphicsEndImageContext();
-              return stamped ?: image;
-          }
-
-          + (void)burnTimestampOntoPixelBuffer:(CVPixelBufferRef)px {
-              if (!px) return;
-              CVPixelBufferLockBaseAddress(px, 0);
-              size_t w = CVPixelBufferGetWidth(px);
-              size_t h = CVPixelBufferGetHeight(px);
-              size_t bpr = CVPixelBufferGetBytesPerRow(px);
-              void *base = CVPixelBufferGetBaseAddress(px);
-              CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
-              CGContextRef ctx = CGBitmapContextCreate(base, w, h, 8, bpr, cs, kCGBitmapByteOrder32Little | kCGImageAlphaPremultipliedFirst);
-              CGColorSpaceRelease(cs);
-              if (ctx) {
-                  UIGraphicsPushContext(ctx);
-                  CGContextTranslateCTM(ctx, 0, h);
-                  CGContextScaleCTM(ctx, 1.0, -1.0);
-                  NSString *ts = [self currentTimestamp];
-                  CGFloat fontSize = MAX(18.0, round(w * 0.032));
-                  UIFont *font = [UIFont monospacedDigitSystemFontOfSize:fontSize weight:UIFontWeightSemibold];
-                  NSShadow *shadow = [[NSShadow alloc] init];
-                  shadow.shadowColor = [UIColor colorWithWhite:0 alpha:0.85];
-                  shadow.shadowOffset = CGSizeMake(1.5, 1.5);
-                  shadow.shadowBlurRadius = 3.0;
-                  NSDictionary *attrs = @{
-                      NSFontAttributeName: font,
-                      NSForegroundColorAttributeName: [UIColor colorWithRed:1.0 green:0.88 blue:0.45 alpha:0.95],
-                      NSShadowAttributeName: shadow
-                  };
-                  CGSize textSize = [ts sizeWithAttributes:attrs];
-                  CGFloat pad = MAX(16.0, round(w * 0.035));
-                  [ts drawAtPoint:CGPointMake(w - textSize.width - pad, h - textSize.height - pad) withAttributes:attrs];
-                  UIGraphicsPopContext();
-                  CGContextRelease(ctx);
-              }
-              CVPixelBufferUnlockBaseAddress(px, 0);
-          }
-
-          + (void)load {
-              gCICtx = [CIContext contextWithOptions:@{kCIContextUseSoftwareRenderer: @NO}];
-              Class cls = objc_getClass("UyaliBeautyManager") ?: objc_getClass("PFBeautyManager");
-              SEL sel = NSSelectorFromString(@"processWithBuffer:");
-              Method m = cls ? class_getInstanceMethod(cls, sel) : NULL;
-              if (m) {
-                  IMP orig = method_getImplementation(m);
-                  method_setImplementation(m, imp_implementationWithBlock(^(id _self, CVPixelBufferRef buf) {
-                      ((void(*)(id, SEL, CVPixelBufferRef))orig)(_self, sel, buf);
-                      if (buf) {
-                          if (gLastBuf) CVPixelBufferRelease(gLastBuf);
-                          gLastBuf = CVPixelBufferRetain(buf);
-                          if (gIsRecording && gVideoIn.readyForMoreMediaData) {
-                              CMTime now = CMTimeMakeWithSeconds(CACurrentMediaTime(), 600);
-                              if (CMTIME_IS_INVALID(gStartTime)) {
-                                  gStartTime = now;
-                                  [gWriter startSessionAtSourceTime:gStartTime];
-                              }
-                              [self burnTimestampOntoPixelBuffer:buf];
-                              [gAdaptor appendPixelBuffer:buf withPresentationTime:now];
-                          }
-                      }
-                  }));
-              }
-              dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                  [self addBtns];
-              });
-          }
-
-          + (UIView *)findCamView:(UIView *)root {
-              UIView *best = nil;
-              for (UIView *v in root.subviews) {
-                  if (v.tag == 998877 || v.tag == 998878 || v.hidden || v.alpha < 0.1) continue;
-                  NSString *clsName = NSStringFromClass([v class]);
-                  NSString *layerName = NSStringFromClass([v.layer class]);
-                  if ([clsName containsString:@"MTKView"] || [clsName containsString:@"GLKView"] ||
-                      [clsName containsString:@"Preview"] || [clsName containsString:@"Render"] ||
