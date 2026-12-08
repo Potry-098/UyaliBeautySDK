@@ -12,196 +12,53 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Patch App Name, English UI, Timestamped Photo & Video Capture
+      - name: Patch App
         run: |
           python3 - << 'EOF'
-          import os, re, plistlib
-
-          APP_NAME = "Phyroath Beauty Cam"
-          tr = {
-              "磨皮": "Smooth", "美白": "Whiten", "红润": "Rosy",
-              "瘦脸": "Slim Face", "大眼": "Big Eyes", "瘦身": "Slim Body",
-              "美颜": "Beauty", "美型": "Reshape", "美体": "Body",
-              "美妆": "Makeup", "腮红": "Blush", "口红": "Lipstick",
-              "眉毛": "Eyebrow", "滤镜": "Filters", "原图": "Original",
-              "重置": "Reset", "拍照": "Photo", "录制": "Record",
-              "保存": "Save", "切换": "Switch", "开启": "On", "关闭": "Off"
-          }
-
-          m_files = []
+          import os, re, plistlib, base64
+          APP = "Phyroath Beauty Cam"
+          tr = {"磨皮":"Smooth","美白":"Whiten","红润":"Rosy","瘦脸":"Slim Face","大眼":"Big Eyes","瘦身":"Slim Body","美颜":"Beauty","美型":"Reshape","美体":"Body","美妆":"Makeup","腮红":"Blush","口红":"Lipstick","眉毛":"Eyebrow","滤镜":"Filters","原图":"Original","重置":"Reset","拍照":"Photo","录制":"Record","保存":"Save","切换":"Switch","开启":"On","关闭":"Off"}
+          ms = []
           for r, _, fs in os.walk("iOS_demo"):
               for f in fs:
                   p = os.path.join(r, f)
-                  if f.endswith((".swift", ".m", ".mm", ".h", ".xib", ".storyboard", ".strings")):
+                  if f.endswith((".swift",".m",".mm",".h",".xib",".storyboard",".strings")):
                       try:
                           t = open(p, encoding="utf-8").read()
                           nt = t
-                          for k, v in tr.items():
-                              nt = nt.replace(k, v)
-                          if nt != t:
-                              open(p, "w", encoding="utf-8").write(nt)
-                      except Exception:
-                          pass
+                          for k, v in tr.items(): nt = nt.replace(k, v)
+                          if nt != t: open(p, "w", encoding="utf-8").write(nt)
+                      except Exception: pass
                   if f == "Info.plist":
                       try:
                           pl = plistlib.load(open(p, "rb"))
-                          pl["CFBundleDisplayName"] = APP_NAME
-                          pl["CFBundleName"] = APP_NAME
+                          pl["CFBundleDisplayName"] = APP
+                          pl["CFBundleName"] = APP
                           pl["NSPhotoLibraryAddUsageDescription"] = "Save photos and videos"
                           pl["NSPhotoLibraryUsageDescription"] = "Save photos and videos"
-                          pl["NSMicrophoneUsageDescription"] = "Record video audio"
+                          pl["NSMicrophoneUsageDescription"] = "Record audio"
                           plistlib.dump(pl, open(p, "wb"))
-                      except Exception:
-                          pass
-                  if f == "InfoPlist.strings":
-                      try:
-                          open(p, "w", encoding="utf-8").write(
-                              f'"CFBundleDisplayName" = "{APP_NAME}";\n"CFBundleName" = "{APP_NAME}";\n'
-                          )
-                      except Exception:
-                          pass
+                      except Exception: pass
                   if f == "project.pbxproj":
                       try:
-                          txt = re.sub(
-                              r'INFOPLIST_KEY_CFBundleDisplayName\s*=\s*[^;]+;',
-                              f'INFOPLIST_KEY_CFBundleDisplayName = "{APP_NAME}";',
-                              open(p, encoding="utf-8").read()
-                          )
+                          txt = re.sub(r'INFOPLIST_KEY_CFBundleDisplayName\s*=\s*[^;]+;', f'INFOPLIST_KEY_CFBundleDisplayName = "{APP}";', open(p, encoding="utf-8").read())
                           open(p, "w", encoding="utf-8").write(txt)
-                      except Exception:
-                          pass
-                  if f.endswith(".m"):
-                      m_files.append(p)
-
-          objc = r"""
+                      except Exception: pass
+                  if f.endswith(".m"): ms.append(p)
+          code = """
           #import <UIKit/UIKit.h>
           #import <Photos/Photos.h>
           #import <CoreImage/CoreImage.h>
           #import <AVFoundation/AVFoundation.h>
           #import <objc/runtime.h>
-
-          static CVPixelBufferRef gLastBuf = NULL;
-          static CIContext *gCICtx = nil;
-          static AVAssetWriter *gWriter = nil;
-          static AVAssetWriterInput *gVideoIn = nil;
-          static AVAssetWriterInputPixelBufferAdaptor *gAdaptor = nil;
-          static BOOL gIsRecording = NO;
-          static CMTime gStartTime;
-          static NSURL *gOutURL = nil;
-          static NSTimer *gTimer = nil;
-
-          @interface UyaliShutter : NSObject
-          @end
-
-          @implementation UyaliShutter
-
-          + (NSString *)ts {
-              static NSDateFormatter *f = nil;
-              if (!f) {
-                  f = [NSDateFormatter new];
-                  f.dateFormat = @"yyyy-MM-dd HH:mm:ss";
-              }
-              return [f stringFromDate:[NSDate date]];
-          }
-
-          + (UIImage *)stampImg:(UIImage *)img {
-              if (!img) return nil;
-              NSString *s = [self ts];
-              CGSize z = img.size;
-              UIGraphicsBeginImageContextWithOptions(z, YES, img.scale);
-              [img drawInRect:CGRectMake(0, 0, z.width, z.height)];
-              CGFloat fs = MAX(18.0, round(z.width * 0.032));
-              NSDictionary *a = @{
-                  NSFontAttributeName: [UIFont monospacedDigitSystemFontOfSize:fs weight:UIFontWeightSemibold],
-                  NSForegroundColorAttributeName: [UIColor colorWithRed:1.0 green:0.88 blue:0.45 alpha:0.95]
-              };
-              CGSize tz = [s sizeWithAttributes:a];
-              CGFloat p = MAX(16.0, round(z.width * 0.035));
-              [s drawAtPoint:CGPointMake(z.width - tz.width - p, z.height - tz.height - p) withAttributes:a];
-              UIImage *o = UIGraphicsGetImageFromCurrentImageContext();
-              UIGraphicsEndImageContext();
-              return o ?: img;
-          }
-
-          + (void)stampBuf:(CVPixelBufferRef)px {
-              if (!px) return;
-              CVPixelBufferLockBaseAddress(px, 0);
-              size_t w = CVPixelBufferGetWidth(px), h = CVPixelBufferGetHeight(px), b = CVPixelBufferGetBytesPerRow(px);
-              CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
-              CGContextRef c = CGBitmapContextCreate(CVPixelBufferGetBaseAddress(px), w, h, 8, b, cs, kCGBitmapByteOrder32Little | kCGImageAlphaPremultipliedFirst);
-              CGColorSpaceRelease(cs);
-              if (c) {
-                  UIGraphicsPushContext(c);
-                  CGContextTranslateCTM(c, 0, h);
-                  CGContextScaleCTM(c, 1.0, -1.0);
-                  NSString *s = [self ts];
-                  CGFloat fs = MAX(18.0, round(w * 0.032));
-                  NSDictionary *a = @{
-                      NSFontAttributeName: [UIFont monospacedDigitSystemFontOfSize:fs weight:UIFontWeightSemibold],
-                      NSForegroundColorAttributeName: [UIColor colorWithRed:1.0 green:0.88 blue:0.45 alpha:0.95]
-                  };
-                  CGSize tz = [s sizeWithAttributes:a];
-                  CGFloat p = MAX(16.0, round(w * 0.035));
-                  [s drawAtPoint:CGPointMake(w - tz.width - p, h - tz.height - p) withAttributes:a];
-                  UIGraphicsPopContext();
-                  CGContextRelease(c);
-              }
-              CVPixelBufferUnlockBaseAddress(px, 0);
-          }
-
-          + (void)load {
-              gCICtx = [CIContext contextWithOptions:@{kCIContextUseSoftwareRenderer: @NO}];
-              Class cls = objc_getClass("UyaliBeautyManager") ?: objc_getClass("PFBeautyManager");
-              SEL sel = NSSelectorFromString(@"processWithBuffer:");
-              Method m = cls ? class_getInstanceMethod(cls, sel) : NULL;
-              if (m) {
-                  IMP orig = method_getImplementation(m);
-                  method_setImplementation(m, imp_implementationWithBlock(^(id _self, CVPixelBufferRef buf) {
-                      ((void(*)(id, SEL, CVPixelBufferRef))orig)(_self, sel, buf);
-                      if (buf) {
-                          if (gLastBuf) CVPixelBufferRelease(gLastBuf);
-                          gLastBuf = CVPixelBufferRetain(buf);
-                          if (gIsRecording && gVideoIn.readyForMoreMediaData) {
-                              CMTime now = CMTimeMakeWithSeconds(CACurrentMediaTime(), 600);
-                              if (CMTIME_IS_INVALID(gStartTime)) {
-                                  gStartTime = now;
-                                  [gWriter startSessionAtSourceTime:gStartTime];
-                              }
-                              [self stampBuf:buf];
-                              [gAdaptor appendPixelBuffer:buf withPresentationTime:now];
-                          }
-                      }
-                  }));
-              }
-              dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                  [self addBtns];
-              });
-          }
-
-          + (UIView *)findCam:(UIView *)r {
-              UIView *b = nil;
-              for (UIView *v in r.subviews) {
-                  if (v.tag == 998877 || v.tag == 998878 || v.hidden || v.alpha < 0.1) continue;
-                  NSString *cn = NSStringFromClass([v class]), *ln = NSStringFromClass([v.layer class]);
-                  if ([cn containsString:@"MTKView"] || [cn containsString:@"GLKView"] || [cn containsString:@"Preview"] || [cn containsString:@"Render"] || [ln containsString:@"CAMetalLayer"] || [ln containsString:@"CAEAGLLayer"] || [ln containsString:@"AVCaptureVideoPreviewLayer"]) {
-                      if (!b || v.bounds.size.width * v.bounds.size.height > b.bounds.size.width * b.bounds.size.height) b = v;
-                  }
-                  UIView *s = [self findCam:v];
-                  if (s && (!b || s.bounds.size.width * s.bounds.size.height > b.bounds.size.width * b.bounds.size.height)) b = s;
-              }
-              return b;
-          }
-
-          + (void)toast:(NSString *)m w:(UIWindow *)w {
-              dispatch_async(dispatch_get_main_queue(), ^{
-                  UILabel *l = [[UILabel alloc] initWithFrame:CGRectMake(40, 110, w.bounds.size.width - 80, 38)];
-                  l.text = m; l.textColor = UIColor.whiteColor;
-                  l.backgroundColor = [UIColor colorWithWhite:0 alpha:0.75];
-                  l.textAlignment = NSTextAlignmentCenter; l.layer.zPosition = 10001;
-                  [w addSubview:l];
-                  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [l removeFromSuperview]; });
-              });
-          }
-
-          + (void)addBtns {
-              UIWindow *w = nil;
+          static CVPixelBufferRef gBuf=NULL; static CIContext *gCtx=nil; static AVAssetWriter *gWr=nil; static AVAssetWriterInput *gIn=nil; static AVAssetWriterInputPixelBufferAdaptor *gAd=nil; static BOOL gRec=NO; static CMTime gSt; static NSURL *gUrl=nil; static NSTimer *gTm=nil;
+          @interface UyaliCap:NSObject @end
+          @implementation UyaliCap
+          +(NSString*)ts{static NSDateFormatter*f=nil;if(!f){f=[NSDateFormatter new];f.dateFormat=@"yyyy-MM-dd HH:mm:ss";}return[f stringFromDate:[NSDate date]];}
+          +(UIImage*)stI:(UIImage*)im{if(!im)return nil;NSString*s=[self ts];CGSize z=im.size;UIGraphicsBeginImageContextWithOptions(z,YES,im.scale);[im drawInRect:CGRectMake(0,0,z.width,z.height)];CGFloat fs=MAX(18,round(z.width*0.032));NSDictionary*a=@{NSFontAttributeName:[UIFont monospacedDigitSystemFontOfSize:fs weight:UIFontWeightSemibold],NSForegroundColorAttributeName:[UIColor colorWithRed:1 green:0.88 blue:0.45 alpha:0.95]};CGSize tz=[s sizeWithAttributes:a];CGFloat p=MAX(16,round(z.width*0.035));[s drawAtPoint:CGPointMake(z.width-tz.width-p,z.height-tz.height-p) withAttributes:a];UIImage*o=UIGraphicsGetImageFromCurrentImageContext();UIGraphicsEndImageContext();return o?:im;}
+          +(void)stB:(CVPixelBufferRef)px{if(!px)return;CVPixelBufferLockBaseAddress(px,0);size_t w=CVPixelBufferGetWidth(px),h=CVPixelBufferGetHeight(px),b=CVPixelBufferGetBytesPerRow(px);CGColorSpaceRef cs=CGColorSpaceCreateDeviceRGB();CGContextRef c=CGBitmapContextCreate(CVPixelBufferGetBaseAddress(px),w,h,8,b,cs,kCGBitmapByteOrder32Little|kCGImageAlphaPremultipliedFirst);CGColorSpaceRelease(cs);if(c){UIGraphicsPushContext(c);CGContextTranslateCTM(c,0,h);CGContextScaleCTM(c,1,-1);NSString*s=[self ts];CGFloat fs=MAX(18,round(w*0.032));NSDictionary*a=@{NSFontAttributeName:[UIFont monospacedDigitSystemFontOfSize:fs weight:UIFontWeightSemibold],NSForegroundColorAttributeName:[UIColor colorWithRed:1 green:0.88 blue:0.45 alpha:0.95]};CGSize tz=[s sizeWithAttributes:a];CGFloat p=MAX(16,round(w*0.035));[s drawAtPoint:CGPointMake(w-tz.width-p,h-tz.height-p) withAttributes:a];UIGraphicsPopContext();CGContextRelease(c);}CVPixelBufferUnlockBaseAddress(px,0);}
+          +(void)load{gCtx=[CIContext contextWithOptions:@{kCIContextUseSoftwareRenderer:@NO}];Class cls=objc_getClass("UyaliBeautyManager")?:objc_getClass("PFBeautyManager");SEL sel=NSSelectorFromString(@"processWithBuffer:");Method m=cls?class_getInstanceMethod(cls,sel):NULL;if(m){IMP o=method_getImplementation(m);method_setImplementation(m,imp_implementationWithBlock(^(id _s,CVPixelBufferRef buf){((void(*)(id,SEL,CVPixelBufferRef))o)(_s,sel,buf);if(buf){if(gBuf)CVPixelBufferRelease(gBuf);gBuf=CVPixelBufferRetain(buf);if(gRec&&gIn.readyForMoreMediaData){CMTime n=CMTimeMakeWithSeconds(CACurrentMediaTime(),600);if(CMTIME_IS_INVALID(gSt)){gSt=n;[gWr startSessionAtSourceTime:gSt];}[self stB:buf];[gAd appendPixelBuffer:buf withPresentationTime:n];}}}));}dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(1.5*NSEC_PER_SEC)),dispatch_get_main_queue(),^{[self addBtns];});}
+          +(UIView*)fCam:(UIView*)r{UIView*b=nil;for(UIView*v in r.subviews){if(v.tag==998877||v.tag==998878||v.hidden||v.alpha<0.1)continue;NSString*cn=NSStringFromClass([v class]),*ln=NSStringFromClass([v.layer class]);if([cn containsString:@"MTKView"]||[cn containsString:@"GLKView"]||[cn containsString:@"Preview"]||[cn containsString:@"Render"]||[ln containsString:@"CAMetalLayer"]||[ln containsString:@"CAEAGLLayer"]||[ln containsString:@"AVCaptureVideoPreviewLayer"]){if(!b||v.bounds.size.width*v.bounds.size.height>b.bounds.size.width*b.bounds.size.height)b=v;}UIView*s=[self fCam:v];if(s&&(!b||s.bounds.size.width*s.bounds.size.height>b.bounds.size.width*b.bounds.size.height))b=s;}return b;}
+          +(void)tst:(NSString*)m w:(UIWindow*)w{dispatch_async(dispatch_get_main_queue(),^{UILabel*l=[[UILabel alloc]initWithFrame:CGRectMake(40,110,w.bounds.size.width-80,38)];l.text=m;l.textColor=UIColor.whiteColor;l.backgroundColor=[UIColor colorWithWhite:0 alpha:0.75];l.textAlignment=NSTextAlignmentCenter;l.layer.zPosition=10001;[w addSubview:l];dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(1.5*NSEC_PER_SEC)),dispatch_get_main_queue(),^{[l removeFromSuperview];});});}
+          +(void)addBtns{UIWindow*w=nil;for(UIScene*s in UIApplication.sharedApplication.connectedScenes)if([s isKindOfClass:[UIWindowScene class]]){w=((UIWindowScene*)s).windows.firstObject;if(w)break;}if(!w)w=UIApplication.sharedApplication.windows.firstObject;if(!w||[w viewWithTag:998877])return;CGFloat cx=w.bounds.size.width/2.0,y=w.bounds.size.height-230;UIButton*pb=[UIButton buttonWithType:UIButtonTypeCustom];pb.tag=998877;pb.frame=CGRectMake(cx-80,y,66,66);pb.backgroundColor=[UIColor colorWithWhite:1 alpha:0.95];pb.layer.cornerRadius=33;pb.layer.borderWidth=4;pb.layer.borderColor=[UIColor systemGray3Color].CGColor;pb.layer.zPosition=9999;UIButton*vb=[UIButton buttonWithType:UIButtonTypeCustom];vb.tag=998878;vb.frame=CGRectMake(cx+14,y,66,66);vb.backgroundColor=[UIColor systemRedColor];vb.layer.cornerRadius=33;vb.layer.borderWidth=4;vb.layer.borderColor=[UIColor whiteColor].CGColor;vb.layer.zPosition=9999;
+          [pb addAction:[UIAction actionWithHandler:^(__kindof UIAction*a){UIImage*im=nil;if(gBuf){CIImage*ci=[CIImage imageWithCVPixelBuffer:gBuf];CGImageRef cg=[gCtx createCGImage:ci fromRect:ci.extent];if(cg){im=[UIImage imageWithCGImage:cg scale:1 orientation:UIImageOrientationRight];CGImageRelease(cg);}}if(!im){UIView*t=[self fCam:w]?:w;pb.hidden=YES;vb.hidden=YES;UIGraphicsImageRendererFormat*fmt=[UIGraphicsImageRendererFormat preferredFormat];fmt.scale=3;im=[[[UIGraphicsImageRenderer alloc]initWithSize:t.bounds.size format:fmt]imageWithActions:^(UIGraphicsImageRendererContext*c){[t drawViewHierarchyInRect:t.bounds afterScreenUpdates:NO];}];pb.hidden=NO;vb.hidden=NO;}im=[self stI:im];[[PHPhotoLibrary sharedPhotoLibrary]performChanges:^{[PHAssetChangeRequest creationRequestForAssetFromImage:im];}completionHandler:^(BOOL ok,NSError*e){[self tst:(ok?@"Saved HD Photo!":@"Allow Photos in Settings") w:w];}];}]forControlEvents:UIControlEventTouchUpInside];
