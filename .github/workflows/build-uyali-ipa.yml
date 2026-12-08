@@ -329,10 +329,20 @@ jobs:
 
           APP = "Phyroath Beauty Cam"
 
-          # Automatic beautify strength, 0 to 100 (light = 25, medium = 40, strong = 60).
+          # Automatic beautify presets: (name, icon, whiten 0-100, smooth 0-100)
           # Only whitening and smoothing are free under the SDK license.
-          AUTO_WHITE = 40
-          AUTO_SKIN = 40
+          PRESETS = [
+              ("Off", "nosign", 0, 0),
+              ("Light", "leaf", 25, 25),
+              ("Natural", "heart", 30, 45),
+              ("Medium", "star", 40, 40),
+              ("Bright", "sun.max", 55, 35),
+              ("Strong", "bolt", 60, 60),
+          ]
+          AUTO_DEFAULT = "Medium"   # preset used when the camera opens ("Off" = nothing automatic)
+          DEF_IDX = [p[0] for p in PRESETS].index(AUTO_DEFAULT)
+          AUTO_WHITE = PRESETS[DEF_IDX][2]
+          AUTO_SKIN = PRESETS[DEF_IDX][3]
 
           TEXTS = {
               "NSCameraUsageDescription": "Use the camera to take photos and videos",
@@ -344,58 +354,58 @@ jobs:
           # Every Chinese text shown in the app, matched as a whole quoted string
           tr = {
               # home screen and top bar
-              "相机美颜": "Camera Beauty", "图片美颜": "Photo Beauty",
-              "关闭": "Close", "切换": "Flip", "保存": "Save",
+              "ç›¸æœºç¾Žé¢œ": "Camera Beauty", "å›¾ç‰‡ç¾Žé¢œ": "Photo Beauty",
+              "å…³é—­": "Close", "åˆ‡æ¢": "Flip", "ä¿å­˜": "Save",
               # bottom menu
-              "美颜": "Beauty", "美型": "Reshape", "美体": "Body", "美妆": "Makeup",
+              "ç¾Žé¢œ": "Beauty", "ç¾Žåž‹": "Reshape", "ç¾Žä½“": "Body", "ç¾Žå¦†": "Makeup",
               # Beauty
-              "美白": "Whiten", "磨皮": "Smooth", "亮眼": "Bright Eyes",
-              "白牙": "Whiten Teeth", "黑眼圈": "Dark Circles",
+              "ç¾Žç™½": "Whiten", "ç£¨çš®": "Smooth", "äº®çœ¼": "Bright Eyes",
+              "ç™½ç‰™": "Whiten Teeth", "é»‘çœ¼åœˆ": "Dark Circles",
               # Reshape (face)
-              "小头": "Small Head", "瘦脸": "Slim Face", "窄脸": "Narrow Face",
-              "V脸": "V-Face", "小脸": "Small Face", "下巴": "Chin",
-              "额头": "Forehead", "颧骨": "Cheekbones", "大眼": "Big Eyes",
-              "眼距": "Eye Distance", "开眼角": "Eye Corners", "眼睑下至": "Lower Eyelids",
-              "瘦鼻": "Slim Nose", "鼻翼": "Nose Wings", "长鼻": "Nose Length",
-              "山根": "Nose Bridge", "眉间距": "Brow Distance", "眉粗细": "Brow Thickness",
-              "嘴型": "Mouth Shape",
+              "å°å¤´": "Small Head", "ç˜¦è„¸": "Slim Face", "çª„è„¸": "Narrow Face",
+              "Vè„¸": "V-Face", "å°è„¸": "Small Face", "ä¸‹å·´": "Chin",
+              "é¢å¤´": "Forehead", "é¢§éª¨": "Cheekbones", "å¤§çœ¼": "Big Eyes",
+              "çœ¼è·": "Eye Distance", "å¼€çœ¼è§’": "Eye Corners", "çœ¼ç‘ä¸‹è‡³": "Lower Eyelids",
+              "ç˜¦é¼»": "Slim Nose", "é¼»ç¿¼": "Nose Wings", "é•¿é¼»": "Nose Length",
+              "å±±æ ¹": "Nose Bridge", "çœ‰é—´è·": "Brow Distance", "çœ‰ç²—ç»†": "Brow Thickness",
+              "å˜´åž‹": "Mouth Shape",
               # Body
-              "瘦身": "Slim Body", "瘦腰": "Slim Waist", "瘦腿": "Slim Legs",
-              "窄肩": "Narrow Shoulders", "瘦臂": "Slim Arms", "小腿": "Calves",
-              "收腹": "Slim Belly", "长腿": "Long Legs", "增高": "Taller",
-              "腿型": "Leg Shape", "天鹅颈": "Swan Neck", "直角肩": "Square Shoulders",
+              "ç˜¦èº«": "Slim Body", "ç˜¦è…°": "Slim Waist", "ç˜¦è…¿": "Slim Legs",
+              "çª„è‚©": "Narrow Shoulders", "ç˜¦è‡‚": "Slim Arms", "å°è…¿": "Calves",
+              "æ”¶è…¹": "Slim Belly", "é•¿è…¿": "Long Legs", "å¢žé«˜": "Taller",
+              "è…¿åž‹": "Leg Shape", "å¤©é¹…é¢ˆ": "Swan Neck", "ç›´è§’è‚©": "Square Shoulders",
               # Makeup categories
-              "眉毛": "Eyebrow", "眼妆": "Eye Shadow", "美瞳": "Contacts",
-              "腮红": "Blush", "口红": "Lipstick", "无": "None",
+              "çœ‰æ¯›": "Eyebrow", "çœ¼å¦†": "Eye Shadow", "ç¾Žçž³": "Contacts",
+              "è…®çº¢": "Blush", "å£çº¢": "Lipstick", "æ— ": "None",
               # Eyebrow styles
-              "标准眉": "Standard", "蹙颦眉": "Furrowed", "罥烟眉": "Misty",
-              "流星眉": "Meteor", "柳叶眉": "Willow Leaf", "秋波眉": "Autumn Ripple",
-              "弯月眉": "Crescent", "新月眉": "New Moon", "野生眉": "Natural",
-              "远山眉": "Distant Hills",
+              "æ ‡å‡†çœ‰": "Standard", "è¹™é¢¦çœ‰": "Furrowed", "ç½¥çƒŸçœ‰": "Misty",
+              "æµæ˜Ÿçœ‰": "Meteor", "æŸ³å¶çœ‰": "Willow Leaf", "ç§‹æ³¢çœ‰": "Autumn Ripple",
+              "å¼¯æœˆçœ‰": "Crescent", "æ–°æœˆçœ‰": "New Moon", "é‡Žç”Ÿçœ‰": "Natural",
+              "è¿œå±±çœ‰": "Distant Hills",
               # Eye shadow, blush and lipstick colors
-              "大地色": "Earth Tone", "复古色": "Vintage", "方糖粉": "Sugar Pink",
-              "活力橘": "Vibrant Orange", "金棕色": "Golden Brown", "朋克棕": "Punk Brown",
-              "甜橙色": "Sweet Orange", "星光粉": "Starlight Pink", "烟粉色": "Smoky Pink",
-              "野蔷薇色": "Wild Rose", "元气橙": "Energy Orange", "胶片棕": "Film Brown",
-              "蜜糖棕": "Honey Brown", "星夜蓝": "Starry Blue", "极昼黑": "Polar Black",
-              "勿扰灰": "Quiet Gray", "春日粉": "Spring Pink", "甜茶绿": "Sweet Tea Green",
-              "四叶草绿": "Clover Green", "旷野蓝": "Prairie Blue", "蔷薇粉灰": "Rose Gray",
-              "海风蓝": "Sea Breeze Blue", "奶杏色": "Milky Apricot", "奶橘色": "Milky Orange",
-              "蜜桃橘": "Peach Orange", "烟熏玫瑰": "Smoky Rose", "牛奶草莓": "Strawberry Milk",
-              "梅子色": "Plum", "豆沙粉": "Bean Paste Pink", "鬼魅红": "Ghost Red",
-              "浆果色": "Berry", "南瓜色": "Pumpkin", "石榴红": "Pomegranate Red",
-              "蜜桃色": "Peach", "珊瑚色": "Coral", "星光红": "Starlight Red",
-              "暗夜紫": "Midnight Purple", "少女粉": "Girly Pink",
+              "å¤§åœ°è‰²": "Earth Tone", "å¤å¤è‰²": "Vintage", "æ–¹ç³–ç²‰": "Sugar Pink",
+              "æ´»åŠ›æ©˜": "Vibrant Orange", "é‡‘æ£•è‰²": "Golden Brown", "æœ‹å…‹æ£•": "Punk Brown",
+              "ç”œæ©™è‰²": "Sweet Orange", "æ˜Ÿå…‰ç²‰": "Starlight Pink", "çƒŸç²‰è‰²": "Smoky Pink",
+              "é‡Žè”·è–‡è‰²": "Wild Rose", "å…ƒæ°”æ©™": "Energy Orange", "èƒ¶ç‰‡æ£•": "Film Brown",
+              "èœœç³–æ£•": "Honey Brown", "æ˜Ÿå¤œè“": "Starry Blue", "æžæ˜¼é»‘": "Polar Black",
+              "å‹¿æ‰°ç°": "Quiet Gray", "æ˜¥æ—¥ç²‰": "Spring Pink", "ç”œèŒ¶ç»¿": "Sweet Tea Green",
+              "å››å¶è‰ç»¿": "Clover Green", "æ—·é‡Žè“": "Prairie Blue", "è”·è–‡ç²‰ç°": "Rose Gray",
+              "æµ·é£Žè“": "Sea Breeze Blue", "å¥¶æè‰²": "Milky Apricot", "å¥¶æ©˜è‰²": "Milky Orange",
+              "èœœæ¡ƒæ©˜": "Peach Orange", "çƒŸç†çŽ«ç‘°": "Smoky Rose", "ç‰›å¥¶è‰èŽ“": "Strawberry Milk",
+              "æ¢…å­è‰²": "Plum", "è±†æ²™ç²‰": "Bean Paste Pink", "é¬¼é­…çº¢": "Ghost Red",
+              "æµ†æžœè‰²": "Berry", "å—ç“œè‰²": "Pumpkin", "çŸ³æ¦´çº¢": "Pomegranate Red",
+              "èœœæ¡ƒè‰²": "Peach", "çŠç‘šè‰²": "Coral", "æ˜Ÿå…‰çº¢": "Starlight Red",
+              "æš—å¤œç´«": "Midnight Purple", "å°‘å¥³ç²‰": "Girly Pink",
               # Messages
-              "提示": "Notice", "知道了": "OK", "取消": "Cancel", "去开启": "Enable",
-              "已保存至相册": "Saved to Photos", "相册权限未设置": "Photos permission not set",
-              "不支持此格式": "Unsupported format", "释放了": "Released",
+              "æç¤º": "Notice", "çŸ¥é“äº†": "OK", "å–æ¶ˆ": "Cancel", "åŽ»å¼€å¯": "Enable",
+              "å·²ä¿å­˜è‡³ç›¸å†Œ": "Saved to Photos", "ç›¸å†Œæƒé™æœªè®¾ç½®": "Photos permission not set",
+              "ä¸æ”¯æŒæ­¤æ ¼å¼": "Unsupported format", "é‡Šæ”¾äº†": "Released",
           }
 
           TEXT_EXT = (".swift", ".m", ".mm", ".h", ".xib", ".storyboard", ".strings")
           CODE_EXT = (".swift", ".m", ".mm", ".h")
           SKIP = ("/Pods/", "/Carthage/", ".framework/", ".xcframework/", ".bundle/", "Tests/")
-          AUTO_FILES = ("BeautyFilterController.swift", "BeautyImageController.swift")
+          AUTO_FILES = ("BeautyFilterController.swift", "BeautyImageController.swift", "FaceBeautyView.swift")
 
           def skip(path):
               return any(s in "/" + path.replace(os.sep, "/") for s in SKIP)
@@ -416,7 +426,7 @@ jobs:
           translated = 0
           plists = 0
           objc_files = []
-          auto_targets = []
+          auto_targets = {}
           code_files = []
 
           for root, _, files in os.walk("iOS_demo"):
@@ -442,7 +452,7 @@ jobs:
                               code_files.append(path)
 
                       if name in AUTO_FILES and not skip(path):
-                          auto_targets.append(path)
+                          auto_targets[name] = path
 
                       if name == "Info.plist" and not skip(path):
                           with open(path, "rb") as fh:
@@ -472,7 +482,7 @@ jobs:
                   except Exception as e:
                       print("WARNING:", path, "->", e)
 
-          # Automatic beautify: start the beauty engine with whitening and smoothing already on
+          # Automatic beautify: engine starts with the default preset, plus a new "Auto" menu
           ENGINE_OLD = "private let filter = UyaliBeautyEngine()"
           ENGINE_NEW = ("private let filter: UyaliBeautyEngine = { let e = UyaliBeautyEngine(); "
                         "e.white_delta = " + str(AUTO_WHITE) + "; e.skin_delta = " + str(AUTO_SKIN) + "; return e }()")
@@ -480,16 +490,176 @@ jobs:
           PANEL_NEW = (PANEL_OLD + "\n        beautyView.slider.value = filter.white_delta"
                        + "\n        beautyView.valueLabel.text = String(format: \"%.1f\", filter.white_delta)")
 
+          preset_lines = ",\n".join(
+              '        AutoBeautyPreset(name: "%s", symbol: "%s", white: %d, skin: %d)' % p for p in PRESETS
+          )
+
+          AUTO_VIEW_SWIFT = r"""
+
+          // MARK: - Automatic beauty presets (added by the build script)
+          @objc protocol AutoBeautyDelegate: AnyObject {
+              func applyAutoBeauty(white: Float, skin: Float)
+          }
+
+          struct AutoBeautyPreset {
+              let name: String
+              let symbol: String
+              let white: Float
+              let skin: Float
+          }
+
+          class AutoBeautyView: UIView {
+
+              static let presets: [AutoBeautyPreset] = [
+          @@PRESETS@@
+              ]
+              static let defaultIndex = @@DEF@@
+
+              weak var delegate: AutoBeautyDelegate?
+
+              private var infoLabel: UILabel!
+              private var buttons: [UyaliButton] = []
+              private var selectedIndex = AutoBeautyView.defaultIndex
+
+              override init(frame: CGRect) {
+                  super.init(frame: frame)
+                  setupView()
+              }
+
+              required init?(coder: NSCoder) {
+                  fatalError("init(coder:) has not been implemented")
+              }
+
+              private func setupView() {
+                  backgroundColor = .black.withAlphaComponent(0.4)
+
+                  infoLabel = UILabel(frame: CGRect(x: 0, y: 0, width: bounds.width, height: 56))
+                  infoLabel.font = .systemFont(ofSize: 15, weight: .medium)
+                  infoLabel.textColor = .white
+                  infoLabel.textAlignment = .center
+                  addSubview(infoLabel)
+
+                  let scroll = UIScrollView(frame: CGRect(x: 0, y: 60, width: bounds.width, height: bounds.height - 70))
+                  scroll.showsHorizontalScrollIndicator = false
+                  addSubview(scroll)
+
+                  let size = scroll.bounds.height
+                  let margin: CGFloat = 16
+                  let presets = AutoBeautyView.presets
+                  scroll.contentSize = CGSize(width: margin + (size + margin) * CGFloat(presets.count), height: size)
+
+                  for i in 0..<presets.count {
+                      let button = UyaliButton(frame: CGRect(x: margin + (margin + size) * CGFloat(i), y: 0, width: size, height: size))
+                      scroll.addSubview(button)
+                      button.setTitle(presets[i].name, for: .normal)
+                      button.setImage(UIImage(systemName: presets[i].symbol), for: .normal)
+                      button.addTarget(self, action: #selector(presetAction(button:)), for: .touchUpInside)
+                      button.tag = i
+                      button.layer.cornerRadius = size / 2
+                      button.isSelected = (i == selectedIndex)
+                      buttons.append(button)
+                  }
+                  updateInfo()
+              }
+
+              @objc private func presetAction(button: UyaliButton) {
+                  selectedIndex = button.tag
+                  for (i, b) in buttons.enumerated() {
+                      b.isSelected = (i == selectedIndex)
+                  }
+                  updateInfo()
+                  let p = AutoBeautyView.presets[selectedIndex]
+                  delegate?.applyAutoBeauty(white: p.white, skin: p.skin)
+              }
+
+              private func updateInfo() {
+                  let p = AutoBeautyView.presets[selectedIndex]
+                  infoLabel.text = "\(p.name): Whiten \(Int(p.white)) / Smooth \(Int(p.skin))"
+              }
+          }
+          """.replace("@@PRESETS@@", preset_lines).replace("@@DEF@@", str(DEF_IDX))
+
+          def menu_steps(is_image):
+              extra = "\n        requestImageRender()" if is_image else ""
+              func = ("    //MARK: Auto Beauty Delegate\n"
+                      "    func applyAutoBeauty(white: Float, skin: Float) {\n"
+                      "        filter.white_delta = white\n"
+                      "        filter.skin_delta = skin\n"
+                      "        changeBeautyType(type: beautyView.currentTag)" + extra + "\n"
+                      "    }\n"
+                      "    \n")
+              return [
+                  ("FaceMakeupDelegate {", "FaceMakeupDelegate, AutoBeautyDelegate {"),
+                  ("private var makeupView: FaceMakeupView!",
+                   "private var makeupView: FaceMakeupView!\n    private var autoView: AutoBeautyView!"),
+                  ("return makeupView\n        }\n        return nil",
+                   "return makeupView\n        } else if tag == 1004 {\n            return autoView\n        }\n        return nil"),
+                  ('let items = ["Beauty","Reshape","Body","Makeup"]',
+                   'let items = ["Beauty","Reshape","Body","Makeup","Auto"]'),
+                  ("makeupView.delegate = self",
+                   "makeupView.delegate = self\n        \n        autoView = AutoBeautyView(frame: reshapeView.frame)\n"
+                   "        view.addSubview(autoView)\n        autoView.alpha = 0\n        autoView.isHidden = true\n"
+                   "        autoView.delegate = self"),
+                  ("    //MARK: Beauty Delegate", func + "    //MARK: Beauty Delegate"),
+              ]
+
+          def apply_steps(text, steps):
+              for old, new in steps:
+                  if text.count(old) != 1:
+                      return None, old
+                  text = text.replace(old, new)
+              return text, None
+
           auto_done = 0
-          for path in auto_targets:
-              text, enc = read_text(path)
-              if text is None:
-                  continue
-              if text.count(ENGINE_OLD) == 1 and text.count(PANEL_OLD) == 1:
-                  write_text(path, text.replace(ENGINE_OLD, ENGINE_NEW).replace(PANEL_OLD, PANEL_NEW), enc)
-                  auto_done += 1
+          menu_done = 0
+          new_texts = {}
+          problem = None
+
+          # shared beauty panel file: make currentTag readable and add the Auto panel class
+          fb_path = auto_targets.get("FaceBeautyView.swift")
+          if fb_path:
+              t, enc = read_text(fb_path)
+              t2, bad = apply_steps(t, [("private var currentTag: Int = 100 {", "var currentTag: Int = 100 {")])
+              if t2 is None:
+                  problem = "FaceBeautyView.swift: " + bad
               else:
-                  print("WARNING: automatic beautify not added to", path, "(expected lines not found once)")
+                  new_texts[fb_path] = (t2 + AUTO_VIEW_SWIFT, enc)
+          else:
+              problem = "FaceBeautyView.swift not found"
+
+          for cname, is_image in (("BeautyFilterController.swift", False), ("BeautyImageController.swift", True)):
+              path = auto_targets.get(cname)
+              if not path or problem:
+                  continue
+              t, enc = read_text(path)
+              t2, bad = apply_steps(t, [(ENGINE_OLD, ENGINE_NEW), (PANEL_OLD, PANEL_NEW)])
+              if t2 is None:
+                  print("WARNING: automatic beautify not added to", cname, "- line not found:", bad)
+                  continue
+              auto_done += 1
+              t3, bad = apply_steps(t2, menu_steps(is_image))
+              if t3 is None:
+                  problem = cname + ": " + bad
+                  break
+              new_texts[path] = (t3, enc)
+              menu_done += 1
+
+          if problem:
+              print("WARNING: Auto menu NOT added (" + problem + "). Only the launch preset is used.")
+              new_texts = {}
+              menu_done = 0
+              auto_done = 0
+              for cname in ("BeautyFilterController.swift", "BeautyImageController.swift"):
+                  path = auto_targets.get(cname)
+                  if path:
+                      t, enc = read_text(path)
+                      t2, bad = apply_steps(t, [(ENGINE_OLD, ENGINE_NEW), (PANEL_OLD, PANEL_NEW)])
+                      if t2 is not None:
+                          new_texts[path] = (t2, enc)
+                          auto_done += 1
+
+          for path, (t, enc) in new_texts.items():
+              write_text(path, t, enc)
 
           # Photo and video buttons
           if not objc_files:
@@ -518,7 +688,8 @@ jobs:
           print("Info.plist files patched:", plists)
           if plists == 0:
               print("WARNING: no Info.plist was patched, camera/photo permission texts may be missing")
-          print("Automatic beautify added to", auto_done, "file(s): whiten", AUTO_WHITE, "smooth", AUTO_SKIN)
+          print("Automatic beautify added to", auto_done, "file(s); starting preset:", AUTO_DEFAULT)
+          print("Auto menu added to", menu_done, "screen(s)")
           print("Capture code added to:", target)
           print("Chinese text still left (log messages are fine):")
           for s in sorted(left):
