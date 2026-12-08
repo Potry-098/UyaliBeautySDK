@@ -75,7 +75,7 @@ jobs:
                   if f.endswith(".m"):
                       m_files.append(p)
 
-          objc = r'''
+          objc = """
           #import <UIKit/UIKit.h>
           #import <Photos/Photos.h>
           #import <CoreImage/CoreImage.h>
