@@ -14,7 +14,7 @@ jobs:
 
       - name: Patch App Name, English UI, Timestamped Photo & Video Capture
         run: |
-          python3 - << 'EOF'
+          cat << 'EOF' > patch.py
           import os, re, plistlib
 
           APP_NAME = "Phyroath Beauty Cam"
@@ -113,14 +113,12 @@ jobs:
               CGSize size = image.size;
               UIGraphicsBeginImageContextWithOptions(size, YES, image.scale);
               [image drawInRect:CGRectMake(0, 0, size.width, size.height)];
-
               CGFloat fontSize = MAX(18.0, round(size.width * 0.032));
               UIFont *font = [UIFont monospacedDigitSystemFontOfSize:fontSize weight:UIFontWeightSemibold];
               NSShadow *shadow = [[NSShadow alloc] init];
               shadow.shadowColor = [UIColor colorWithWhite:0 alpha:0.85];
               shadow.shadowOffset = CGSizeMake(1.5, 1.5);
               shadow.shadowBlurRadius = 3.0;
-
               NSDictionary *attrs = @{
                   NSFontAttributeName: font,
                   NSForegroundColorAttributeName: [UIColor colorWithRed:1.0 green:0.88 blue:0.45 alpha:0.95],
@@ -128,9 +126,7 @@ jobs:
               };
               CGSize textSize = [ts sizeWithAttributes:attrs];
               CGFloat pad = MAX(16.0, round(size.width * 0.035));
-              CGRect textRect = CGRectMake(size.width - textSize.width - pad,
-                                           size.height - textSize.height - pad,
-                                           textSize.width, textSize.height);
+              CGRect textRect = CGRectMake(size.width - textSize.width - pad, size.height - textSize.height - pad, textSize.width, textSize.height);
               [ts drawInRect:textRect withAttributes:attrs];
               UIImage *stamped = UIGraphicsGetImageFromCurrentImageContext();
               UIGraphicsEndImageContext();
@@ -151,7 +147,6 @@ jobs:
                   UIGraphicsPushContext(ctx);
                   CGContextTranslateCTM(ctx, 0, h);
                   CGContextScaleCTM(ctx, 1.0, -1.0);
-
                   NSString *ts = [self currentTimestamp];
                   CGFloat fontSize = MAX(18.0, round(w * 0.032));
                   UIFont *font = [UIFont monospacedDigitSystemFontOfSize:fontSize weight:UIFontWeightSemibold];
@@ -159,7 +154,6 @@ jobs:
                   shadow.shadowColor = [UIColor colorWithWhite:0 alpha:0.85];
                   shadow.shadowOffset = CGSizeMake(1.5, 1.5);
                   shadow.shadowBlurRadius = 3.0;
-
                   NSDictionary *attrs = @{
                       NSFontAttributeName: font,
                       NSForegroundColorAttributeName: [UIColor colorWithRed:1.0 green:0.88 blue:0.45 alpha:0.95],
@@ -168,7 +162,6 @@ jobs:
                   CGSize textSize = [ts sizeWithAttributes:attrs];
                   CGFloat pad = MAX(16.0, round(w * 0.035));
                   [ts drawAtPoint:CGPointMake(w - textSize.width - pad, h - textSize.height - pad) withAttributes:attrs];
-
                   UIGraphicsPopContext();
                   CGContextRelease(ctx);
               }
@@ -210,3 +203,5 @@ jobs:
                   if (v.tag == 998877 || v.tag == 998878 || v.hidden || v.alpha < 0.1) continue;
                   NSString *clsName = NSStringFromClass([v class]);
                   NSString *layerName = NSStringFromClass([v.layer class]);
+                  if ([clsName containsString:@"MTKView"] || [clsName containsString:@"GLKView"] ||
+                      [clsName containsString:@"Preview"] || [clsName containsString:@"Render"] ||
