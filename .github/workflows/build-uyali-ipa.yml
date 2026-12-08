@@ -15,7 +15,7 @@ jobs:
       - name: Patch App Name, English UI, Timestamped Photo & Video Capture
         run: |
           python3 - << 'EOF'
-          import os, re, plistlib, base64
+          import os, re, plistlib
 
           APP_NAME = "Phyroath Beauty Cam"
           tr = {
@@ -73,58 +73,135 @@ jobs:
                   if f.endswith(".m"):
                       m_files.append(p)
 
-          b64 = (
-              "I2ltcG9ydCA8VUlLaXQvVUlLaXQuaD4KI2ltcG9ydCA8UGhvdG9zL1Bob3Rvcy5oPgojaW1wb3J0IDxDb3JlSW1hZ2UvQ29yZUltYWdlLmg+"
-              "CiNpbXBvcnQgPEFWRm91bmRhdGlvbi9BVkZvdW5kYXRpb24uaD4KI2ltcG9ydCA8b2JqYy9ydW50aW1lLmg+CnN0YXRpYyBDVlBpeGVsQnVm"
-              "ZmVyUmVmIGdMYXN0QnVmID0gTlVMTDsKc3RhdGljIENJQ29udGV4dCAqZ0NJQ3R4ID0gbmlsOwpzdGF0aWMgQVZBc3NldFdyaXRlciAqZ1dy"
-              "aXRlciA9IG5pbDsKc3RhdGljIEFWQXNzZXRXcml0ZXJJbnB1dCAqZ1ZpZGVvSW4gPSBuaWw7CnN0YXRpYyBBVkFzc2V0V3JpdGVySW5wdXRQ"
-              "aXhlbEJ1ZmZlckFkYXB0b3IgKmdBZGFwdG9yID0gbmlsOwpzdGF0aWMgQk9PTCBnSXNSZWNvcmRpbmcgPSBOTzsKc3RhdGljIENNVGltZSBn"
-              "U3RhcnRUaW1lOwpzdGF0aWMgTlNVUkwgKmdPdXRVUkwgPSBuaWw7CnN0YXRpYyBOU1RpbWVyICpnVGltZXIgPSBuaWw7CkBpbnRlcmZhY2Ug"
-              "VXlhbGlTaHV0dGVyIDogTlNPYmplY3QKQGVuZApAaW1wbGVtZW50YXRpb24gVXlhbGlTaHV0dGVyCisgKE5TU3RyaW5nICopdHMgeyBzdGF0"
-              "aWMgTlNEYXRlRm9ybWF0dGVyICpmID0gbmlsOyBpZiAoIWYpIHsgZiA9IFtOU0RhdGVGb3JtYXR0ZXIgbmV3XTsgZi5kYXRlRm9ybWF0ID0g"
-              "QCJ5eXl5LU1NLWRkIEhIOm1tOnNzIjsgfSByZXR1cm4gW2Ygc3RyaW5nRnJvbURhdGU6W05TRGF0ZSBkYXRlXV07IH0KKyAoVUlJbWFnZSAq"
-              "KXN0YW1wSW1nOihVSUltYWdlICopimggewogIGlmICghaW1nKSByZXR1cm4gbmlsOwogIE5TU3RyaW5nICpzID0gW3NlbGYgdHNdOyBDR1Np"
-              "emUgeiA9IGltZy5zaXplOwogIFVJR3JhcGhpY3NCZWdpbkltYWdlQ29udGV4dFdpdGhPcHRpb25zKHosIFlFUywgaW1nLnNjYWxlKTsKICBb"
-              "aW1nIGRyYXdJblJlY3Q6Q0dSZWN0TWFrZSgwLDAsei53aWR0aCx6LmhlaWdodCldOwogIENHRmxvYXQgZnMgPSBNQVgoMTguMCwgcm91bmQo"
-              "ei53aWR0aCAqIDAuMDMyKSk7CiAgTlNEaWN0aW9uYXJ5ICphID0gQHtOU0ZvbnRBdHRyaWJ1dGVOYW1lOltVSUZvbnQgbW9ub3NwYWNlZERp"
-              "Z2l0U3lzdGVtRm9udE9mU2l6ZTpmcyB3ZWlnaHQ6VUlGb250V2VpZ2h0U2VtaWJvbGRdLE5TRm9yZWdyb3VuZENvbG9yQXR0cmlidXRlTmFt"
-              "ZTpbdUlDb2xvciBjb2xvcldpdGhSZWQ6MS4wIGdyZWVuOjAuODggYmx1ZTowLjQ1IGFscGhhOjAuOTVdfTsKICBDR1NpemUgdHogPSBbcyBz"
-              "aXplV2l0aEF0dHJpYnV0ZXM6YV07IENHRmxvYXQgcCA9IE1BWCgxNi4wLCByb3VuZCh6LndpZHRoICogMC4wMzUpKTsKICBbcyBkcmF3QXRQ"
-              "b2ludDpDR1BvaW50TWFrZSh6LndpZHRoLXR6LndpZHRoLXAsIHouaGVpZ2h0LXR6LmhlaWdodC1wKSB3aXRoQXR0cmlidXRlczphXTsKICBV"
-              "SUltYWdlICpvID0gVUlHcmFwaGljc0dldEltYWdlRnJvbUN1cnJlbnRJbWFnZUNvbnRleHQoKTsgVUlHcmFwaGljc0VuZEltYWdlQ29udGV4"
-              "dCgpOyByZXR1cm4gbyA/OiBpbWc7Cn0KKyAodm9pZClzdGFtcEJ1ZjpodmlkOihDVlBpeGVsQnVmZmVyUmVmKXB4IHsKICBpZiAoIXB4KSBy"
-              "ZXR1cm47IENWUGl4ZWxCdWZmZXJMb2NrQmFzZUFkZHJlc3MocHgsIDApOwogIHNpemVfdCB3ID0gQ1ZQaXhlbEJ1ZmZlckdldFdpZHRoKHB4"
-              "KSwgaCA9IENWUGl4ZWxCdWZmZXJHZXRIZWlnaHQocHgpLCBiID0gQ1ZQaXhlbEJ1ZmZlckdldEJ5dGVzUGVyUm93KHB4KTsKICBDR0NvbG9y"
-              "U3BhY2VSZWYgY3MgPSBDR0NvbG9yU3BhY2VDcmVhdGVEZXZpY2VSR0IoKTsKICBDR0NvbnRleHRSZWYgYyA9IENHQml0bWFwQ29udGV4dENy"
-              "ZWF0ZShDVlBpeGVsQnVmZmVyR2V0QmFzZUFkZHJlc3MocHgpLHcsaCw4LGIsY3Msa0NHQml0bWFwQnl0ZU9yZGVyMzJMaXR0bGV8a0NHSW1h"
-              "Z2VBbHBoYVByZW11bHRpcGxpZWRGaXJzdCk7CiAgQ0dDb2xvclNwYWNlUmVsZWFzZShjcyk7CiAgaWYgKGMpIHsKICAgIFVJR3JhcGhpY3NQ"
-              "dXNoQ29udGV4dChjKTsgQ0dDb250ZXh0VHJhbnNsYXRlQ1RNKGMsMCxoKTsgQ0dDb250ZXh0U2NhbGVDVE0oYywxLjAsLTEuMCk7CiAgICBO"
-              "U1N0cmluZyAqcyA9IFtzZWxmIHRzXTsgQ0dGbG9hdCBmcyA9IE1BWCgxOC4wLCByb3VuZCh3ICogMC4wMzIpKTsKICAgIE5TRGljdGlvbmFy"
-              "eSAqYSA9IEB7TlNGb250QXR0cmlidXRlTmFtZTpbdUlGb250IG1vbm9zcGFjZWREaWdpdFN5c3RlbUZvbnRPZlNpemU6ZnMgd2VpZ2h0OlVJ"
-              "Rm9udFdlaWdodFNlbWlib2xkXSxOU0ZvcmVncm91bmRDb2xvckF0dHJpYnV0ZU5hbWU6W1VJQ29sb3IgY29sb3JXaXRoUmVkOjEuMCBncmVl"
-              "bjowLjg4IGJsdWU6MC40NSBhbHBoYTowLjk1XX07CiAgICBDR1NpemUgdHogPSBbcyBzaXplV2l0aEF0dHJpYnV0ZXM6YV07IENHRmxvYXQg"
-              "cCA9IE1BWCgxNi4wLCByb3VuZCh3ICogMC4wMzUpKTsKICAgIFtzIGRyYXdBdFBvaW50OkNHUG9pbnRNYWtlKHctdHoud2lkdGgtcCwgaC10"
-              "ei5oZWlnaHQtcCkgd2l0aEF0dHJpYnV0ZXM6YV07CiAgICBVSUdyYXBoaWNzUG9wQ29udGV4dCgpOyBDR0NvbnRleHRSZWxlYXNlKGMpOwog"
-              "IH0KICBDVlBpeGVsQnVmZmVyVW5sb2NrQmFzZUFkZHJlc3MocHgsIDApOwp9CisgKHZvaWQpbG9hZCB7CiAgZ0NJQ3R4ID0gW0NJQ29udGV4"
-              "dCBjb250ZXh0V2l0aE9wdGlvbnM6QHtfa0NJQ29udGV4dFVzZVNvZnR3YXJlUmVuZGVyZXI6QE5PfV07CiAgQ2xhc3MgY2xzID0gb2JqY19n"
-              "ZXRDbGFzcygiVXlhbGlCZWF1dHlNYW5hZ2VyIikgPzogb2JqY19nZXRDbGFzcygiUEZCZW51dHlNYW5hZ2VyIik7CiAgU0VMIHNlbCA9IE5T"
-              "U2VsZWN0b3JGcm9tU3RyaW5nKEAicHJvY2Vzc1dpdGhCdWZmZXI6Iik7CiAgTWV0aG9kIG0gPSBjbHMgPyBjbGFzc19nZXRJbnN0YW5jZU1l"
-              "dGhvZChjbHMsc2VsKSA6IE5VTEw7CiAgaWYgKG0pIHsKICAgIElNUCBvcmlnID0gbWV0aG9kX2dldEltcGxlbWVudGF0aW9uKG0pOwogICAg"
-              "bWV0aG9kX3NldEltcGxlbWVudGF0aW9uKG0sIGltcF9pbXBsZW1lbnRhdGlvbldpdGhCbG9jayheKGlkIF9zZWxmLCBDVlBpeGVsQnVmZmVy"
-              "UmVmIGJ1ZikgewogICAgICAoKHZvaWQoKikoaWQsU0VMLENWUGl4ZWxCdWZmZXJSZWYpKW9yaWcpKF9zZWxmLHNlbCxidWYpOwogICAgICBp"
-              "ZiAoYnVmKSB7CiAgICAgICAgaWYgKGdMYXN0QnVmKSBDVlBpeGVsQnVmZmVyUmVsZWFzZShnTGFzdEJ1Zik7IGdMYXN0QnVmID0gQ1ZQaXhl"
-              "bEJ1ZmZlclJldGFpbihidWYpOwogICAgICAgIGlmIChnSXNSZWNvcmRpbmcgJiYgZ1ZpZGVvSW4ucmVhZHlGb3JNb3JlTWVkaWFEYXRhKSB7"
-              "CiAgICAgICAgICBDTVRpbWUgbm93ID0gQ01UaW1lTWFrZVdpdGhTZWNvbmRzKENBQ3VycmVudE1lZGlhVGltZSgpLCA2MDApOwogICAgICAg"
-              "ICAgaWYgKENNVElNRV9JU19JTlZBTElEKGdTdGFydFRpbWUpKSB7IGdTdGFydFRpbWUgPSBub3c7IFtnV3JpdGVyIHN0YXJ0U2Vzc2lvbkF0"
-              "U291cmNlVGltZTpnU3RhcnRUaW1lXTsgfQogICAgICAgICAgW3NlbGYgc3RhbXBCdWY6aHZpZDpidWZdOyBbZ0FkYXB0b3IgYXBwZW5kUGl4"
-              "ZWxCdWZmZXI6YnVmIHdpdGhQcmVzZW50YXRpb25UaW1lOm5vd107CiAgICAgICAgfQogICAgICB9CiAgICB9KSk7CiAgfQogIGRpc3BhdGNo"
-              "X2FmdGVyKGRpc3BhdGNoX3RpbWUoRElTUEFUQ0hfVElNRV9OT1csIDEuNSpOU0VDX1BFUl9TRUMpLCBkaXNwYXRjaF9nZXRfbWFpbl9xdWV1"
-              "ZSgpLCBeeyBbc2VsZiBhZGRCdG5zXTsgfSk7Cn0KKyAoVUlWaWV3ICopZmluZENhbTooVUlWaWV3ICopciB7CiAgVUlWaWV3ICpiID0gbmls"
-              "OwogIGZvciAoVUlWaWV3ICp2IGluIHIuc3Vidmlld3MpIHsKICAgIGlmICh2LnRhZyA9PSA5OTg4NzcgfHwgdi50YWcgPT0gOTk4ODc4IHx8"
-              "IHYuaGlkZGVuIHx8IHYuYWxwaGEgPCAwLjEpIGNvbnRpbnVlOwogICAgTlNTdHJpbmcgKmNuID0gTlNTdHJpbmdGcm9tQ2xhc3MoW3YgY2xh"
-              "c3NdKSwgKmxuID0gTlNTdHJpbmdGcm9tQ2xhc3MoW3YubGF5ZXIgY2xhc3NdKTsKICAgIGlmIChbY24gY29udGFpbnNTdHJpbmc6QCJNVEtW"
-              "aWV3Il0gfHwgW2NuIGNvbnRhaW5zU3RyaW5nOkAiR0xLVmlldyJdIHx8IFtjbiBjb250YWluc1N0cmluZzpAIlByZXZpZXciXSB8fCBbY24g"
-              "Y29udGFpbnNTdHJpbmc6QCJSZW5kZXIiXSB8fCBbbG4gY29udGFpbnNTdHJpbmc6QCJDQU1ldGFsTGF5ZXIiXSB8fCBbbG4gY29udGFpbnNT"
-              "dHJpbmc6QCJDQUVBR0xMYXllciJdIHx8IFtsbiBjb250YWluc1N0cmluZzpAIkFWQ2FwdHVyZVZpZGVvUHJldmlld0xheWVyIl0pIHsKICAg"
-              "ICAgaWYgKCFiIHx8IHYuYm91bmRzLnNpemUud2lkdGgqdi5ib3VuZHMuc2l6ZS5oZWlnaHQgPiBiLmJvdW5kcy5zaXplLndpZHRoKmIuYm91"
-              "bmRzLnNpemUuaGVpZ2h0KSBiID0gdjsKICAgIH0KICAgIFVJVmlldyAqcyA9IFtzZWxmIGZpbmRDYW06dl07IGlmIChzICYmICghYiB8fCBz"
+          objc = r'''
+          #import <UIKit/UIKit.h>
+          #import <Photos/Photos.h>
+          #import <CoreImage/CoreImage.h>
+          #import <AVFoundation/AVFoundation.h>
+          #import <objc/runtime.h>
+
+          static CVPixelBufferRef gLastBuf = NULL;
+          static CIContext *gCICtx = nil;
+          static AVAssetWriter *gWriter = nil;
+          static AVAssetWriterInput *gVideoIn = nil;
+          static AVAssetWriterInputPixelBufferAdaptor *gAdaptor = nil;
+          static BOOL gIsRecording = NO;
+          static CMTime gStartTime;
+          static NSURL *gOutURL = nil;
+          static NSTimer *gTimer = nil;
+
+          @interface UyaliShutter : NSObject
+          @end
+
+          @implementation UyaliShutter
+
+          + (NSString *)ts {
+              static NSDateFormatter *f = nil;
+              if (!f) {
+                  f = [NSDateFormatter new];
+                  f.dateFormat = @"yyyy-MM-dd HH:mm:ss";
+              }
+              return [f stringFromDate:[NSDate date]];
+          }
+
+          + (UIImage *)stampImg:(UIImage *)img {
+              if (!img) return nil;
+              NSString *s = [self ts];
+              CGSize z = img.size;
+              UIGraphicsBeginImageContextWithOptions(z, YES, img.scale);
+              [img drawInRect:CGRectMake(0, 0, z.width, z.height)];
+              CGFloat fs = MAX(18.0, round(z.width * 0.032));
+              NSDictionary *a = @{
+                  NSFontAttributeName: [UIFont monospacedDigitSystemFontOfSize:fs weight:UIFontWeightSemibold],
+                  NSForegroundColorAttributeName: [UIColor colorWithRed:1.0 green:0.88 blue:0.45 alpha:0.95]
+              };
+              CGSize tz = [s sizeWithAttributes:a];
+              CGFloat p = MAX(16.0, round(z.width * 0.035));
+              [s drawAtPoint:CGPointMake(z.width - tz.width - p, z.height - tz.height - p) withAttributes:a];
+              UIImage *o = UIGraphicsGetImageFromCurrentImageContext();
+              UIGraphicsEndImageContext();
+              return o ?: img;
+          }
+
+          + (void)stampBuf:(CVPixelBufferRef)px {
+              if (!px) return;
+              CVPixelBufferLockBaseAddress(px, 0);
+              size_t w = CVPixelBufferGetWidth(px), h = CVPixelBufferGetHeight(px), b = CVPixelBufferGetBytesPerRow(px);
+              CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+              CGContextRef c = CGBitmapContextCreate(CVPixelBufferGetBaseAddress(px), w, h, 8, b, cs, kCGBitmapByteOrder32Little | kCGImageAlphaPremultipliedFirst);
+              CGColorSpaceRelease(cs);
+              if (c) {
+                  UIGraphicsPushContext(c);
+                  CGContextTranslateCTM(c, 0, h);
+                  CGContextScaleCTM(c, 1.0, -1.0);
+                  NSString *s = [self ts];
+                  CGFloat fs = MAX(18.0, round(w * 0.032));
+                  NSDictionary *a = @{
+                      NSFontAttributeName: [UIFont monospacedDigitSystemFontOfSize:fs weight:UIFontWeightSemibold],
+                      NSForegroundColorAttributeName: [UIColor colorWithRed:1.0 green:0.88 blue:0.45 alpha:0.95]
+                  };
+                  CGSize tz = [s sizeWithAttributes:a];
+                  CGFloat p = MAX(16.0, round(w * 0.035));
+                  [s drawAtPoint:CGPointMake(w - tz.width - p, h - tz.height - p) withAttributes:a];
+                  UIGraphicsPopContext();
+                  CGContextRelease(c);
+              }
+              CVPixelBufferUnlockBaseAddress(px, 0);
+          }
+
+          + (void)load {
+              gCICtx = [CIContext contextWithOptions:@{kCIContextUseSoftwareRenderer: @NO}];
+              Class cls = objc_getClass("UyaliBeautyManager") ?: objc_getClass("PFBeautyManager");
+              SEL sel = NSSelectorFromString(@"processWithBuffer:");
+              Method m = cls ? class_getInstanceMethod(cls, sel) : NULL;
+              if (m) {
+                  IMP orig = method_getImplementation(m);
+                  method_setImplementation(m, imp_implementationWithBlock(^(id _self, CVPixelBufferRef buf) {
+                      ((void(*)(id, SEL, CVPixelBufferRef))orig)(_self, sel, buf);
+                      if (buf) {
+                          if (gLastBuf) CVPixelBufferRelease(gLastBuf);
+                          gLastBuf = CVPixelBufferRetain(buf);
+                          if (gIsRecording && gVideoIn.readyForMoreMediaData) {
+                              CMTime now = CMTimeMakeWithSeconds(CACurrentMediaTime(), 600);
+                              if (CMTIME_IS_INVALID(gStartTime)) {
+                                  gStartTime = now;
+                                  [gWriter startSessionAtSourceTime:gStartTime];
+                              }
+                              [self stampBuf:buf];
+                              [gAdaptor appendPixelBuffer:buf withPresentationTime:now];
+                          }
+                      }
+                  }));
+              }
+              dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                  [self addBtns];
+              });
+          }
+
+          + (UIView *)findCam:(UIView *)r {
+              UIView *b = nil;
+              for (UIView *v in r.subviews) {
+                  if (v.tag == 998877 || v.tag == 998878 || v.hidden || v.alpha < 0.1) continue;
+                  NSString *cn = NSStringFromClass([v class]), *ln = NSStringFromClass([v.layer class]);
+                  if ([cn containsString:@"MTKView"] || [cn containsString:@"GLKView"] || [cn containsString:@"Preview"] || [cn containsString:@"Render"] || [ln containsString:@"CAMetalLayer"] || [ln containsString:@"CAEAGLLayer"] || [ln containsString:@"AVCaptureVideoPreviewLayer"]) {
+                      if (!b || v.bounds.size.width * v.bounds.size.height > b.bounds.size.width * b.bounds.size.height) b = v;
+                  }
+                  UIView *s = [self findCam:v];
+                  if (s && (!b || s.bounds.size.width * s.bounds.size.height > b.bounds.size.width * b.bounds.size.height)) b = s;
+              }
+              return b;
+          }
+
+          + (void)toast:(NSString *)m w:(UIWindow *)w {
+              dispatch_async(dispatch_get_main_queue(), ^{
+                  UILabel *l = [[UILabel alloc] initWithFrame:CGRectMake(40, 110, w.bounds.size.width - 80, 38)];
+                  l.text = m; l.textColor = UIColor.whiteColor;
+                  l.backgroundColor = [UIColor colorWithWhite:0 alpha:0.75];
+                  l.textAlignment = NSTextAlignmentCenter; l.layer.zPosition = 10001;
+                  [w addSubview:l];
+                  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [l removeFromSuperview]; });
+              });
+          }
+
+          + (void)addBtns {
+              UIWindow *w = nil;
