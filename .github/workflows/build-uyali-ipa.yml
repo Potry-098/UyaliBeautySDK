@@ -210,4 +210,3 @@ jobs:
                   if (v.tag == 998877 || v.tag == 998878 || v.hidden || v.alpha < 0.1) continue;
                   NSString *clsName = NSStringFromClass([v class]);
                   NSString *layerName = NSStringFromClass([v.layer class]);
-                  if ([clsName containsString:@"MTKView"] || [clsName containsString:@"GLKView"] ||
